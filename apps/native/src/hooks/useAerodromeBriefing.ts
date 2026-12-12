@@ -86,6 +86,7 @@ export function useAerodromeBriefing(icao: string | null, lat?: number, lng?: nu
               const nameByIcao = new Map(stations.map((s) => [s.icao, s.name]))
               return fetchWxResolved(icao, lat, lng, candidates, API_BASE, ac.signal, headers)
                 .then((data) => {
+                  if (data.fetchFailed) setWxFetchFailed(true)
                   setWx(data)
                   setWxSourceName(data.sourceIcao !== icao ? (nameByIcao.get(data.sourceIcao) ?? null) : null)
                 })
@@ -93,7 +94,7 @@ export function useAerodromeBriefing(icao: string | null, lat?: number, lng?: nu
         // No coordinates -- can't do a nearest-station search, just fetch
         // the aerodrome's own report.
         : fetchWxResolved(icao, 0, 0, [], API_BASE, ac.signal, headers)
-            .then((data) => { setWx(data) })
+            .then((data) => { if (data.fetchFailed) setWxFetchFailed(true); setWx(data) })
 
       wxPromise
         .catch((err) => { if ((err as Error).name !== 'AbortError') { /* leave wx null -- "no data" state */ } })

@@ -27,8 +27,16 @@ describe('fetchAmbientWx', () => {
     // have their own 30-min in-memory caches keyed by rounded lat/lng.
     const result = await fetchAmbientWx(58.1, 15.1)
     expect(result).toEqual({
-      dirDeg: 250, speedKts: 12, gustKts: 18, tempC: 14, cloudPct: 60, pressureHpa: 1013, precipMm: 0.2, gridDistNm: null,
+      dirDeg: 250, speedKts: 12, gustKts: 18, tempC: 14, cloudPct: 60, pressureHpa: 1013, precipMm: 0.2, gridDistNm: null, obsMs: null,
     })
+  })
+
+  it('rejects a reading that is more than 3 h old instead of showing it as current', async () => {
+    const old = Math.floor(Date.now() / 1000) - 24 * 3600
+    vi.stubGlobal('fetch', vi.fn(async () => mockResponse(200, {
+      current: { time: old, interval: 900, wind_speed_10m: 5, wind_direction_10m: 90 },
+    })))
+    await expect(fetchAmbientWx(58.7, 15.7)).rejects.toThrow(/too old/)
   })
 
   it('reports the distance to the model grid point Open-Meteo sampled', async () => {

@@ -27,6 +27,7 @@ import type { GpsPosition } from '../utils/gpsTypes'
 import type { RouteWaypoint } from '../utils/routeCalc'
 import { distanceNm } from '@open-vfr/shared/routeCalc'
 import { computeRunwayWind, type RunwayWindEnd } from '@open-vfr/shared/runwayWind'
+import { staleWindInfo } from '@open-vfr/shared/wxFormat'
 import { fetchWxResolved, decodeMetar, parseMetarWind, type ParsedWind } from '../utils/fetchWx'
 import { API_BASE_URL } from '../utils/env'
 import { loadAerodromes, type FullAerodrome } from './useAirfieldBrief'
@@ -134,7 +135,7 @@ export function useAerodromeWxHighlight(
         const wx = await fetchWxResolved(targetIcao!, ad!.lat, ad!.lng, candidates, API_BASE_URL, ac.signal)
         if (ac.signal.aborted) return
         const metar = wx.metar ? decodeMetar(wx.metar) : null
-        const surfaceWind = metar ? parseMetarWind(metar.wind) : null
+        const surfaceWind = metar && !staleWindInfo('metar', metar.obsMs) ? parseMetarWind(metar.wind) : null
         const modelWind: ParsedWind | null = wx.modelWind
           ? { dirDeg: wx.modelWind.dirDeg, speedKt: wx.modelWind.speedKts, gustKt: null, variable: false, calm: wx.modelWind.speedKts === 0 }
           : null

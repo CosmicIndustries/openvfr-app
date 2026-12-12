@@ -95,7 +95,7 @@ function makeStyles(t: ScaledTheme) {
     desigTxt: { color: t.textPrimary, fontSize: t.textLg, fontWeight: '800' as const },
     desigTxtFavored: { color: t.onAccentGreen },
     cols: { flexDirection: 'row' as const, gap: t.space4, flex: 1 },
-    col: { minWidth: t.scale(96) },
+    col: { flex: 1, minWidth: 0 },
     value: { fontSize: t.textXl, fontWeight: '800' as const, fontVariant: ['tabular-nums' as const] },
     unit: { fontSize: t.textSm, fontWeight: '600' as const },
     label: { color: t.textSecondary, fontSize: t.textXs, fontWeight: '700' as const, letterSpacing: 0.5 },

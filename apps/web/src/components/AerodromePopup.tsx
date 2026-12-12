@@ -16,7 +16,7 @@ import RunwayWindPanel from './RunwayWindPanel'
 import PhoneText from './PhoneText'
 import { primaryFrequency } from '@open-vfr/shared/primaryFrequency'
 import { WindCompassGauge, WindSpeedGauge, type RunwayHeading } from './WindGauges'
-import { visTone, ceilingTone, windTone, fmtVis, fmtWind, fmtObsAge, metarNarrative } from '@open-vfr/shared/wxFormat'
+import { visTone, ceilingTone, windTone, fmtVis, fmtWind, fmtObsAge, staleWindInfo, metarNarrative } from '@open-vfr/shared/wxFormat'
 import TafTimeline from './TafTimeline'
 import CloudProfile from './CloudProfile'
 import { fetchNotams, fmtNotamDate, NotamNoIcaoError, type NotamItem } from '../utils/fetchNotam'
@@ -491,12 +491,13 @@ export default function AerodromePopup({
 
       fetchWxResolved(p.icao, lat, lng, candidates, API_BASE_URL, ac.signal)
         .then((data) => {
+          if (data.fetchFailed) setWxFetchFailed(true)
           setWx(data)
           setWxSourceName(data.sourceIcao !== p.icao ? (nameByIcao.get(data.sourceIcao) ?? null) : null)
           // No METAR/TAF anywhere -- default to the Weather station tab
           // instead of an empty METAR panel. A user click before this
           // resolves can still be overridden here (rare race, low stakes).
-          if (!data.metar && !data.taf) setWxSource('station')
+          if (!data.metar && !data.taf && !data.fetchFailed) setWxSource('station')
           setWxLoading(false)
         })
         .catch((err) => {
@@ -540,7 +541,11 @@ export default function AerodromePopup({
   // fallback-distance banner tells the pilot to judge staleness themselves,
   // no silent auto-swap to modelled wind), Open-Meteo's ambient wind for
   // 'station'.
-  const effectiveWind = wxSource === 'station' ? ambientWind : surfaceWind
+  // Too-old wind (METAR > 2 h, model > 1 h) is never used: no runway recommendation, gauges or map highlight on stale data.
+  const windStale = wxSource === 'station'
+    ? (ambientWx ? staleWindInfo('station', ambientWx.obsMs) : null)
+    : (metar ? staleWindInfo('metar', metar.obsMs) : null)
+  const effectiveWind = windStale ? null : wxSource === 'station' ? ambientWind : surfaceWind
   const windIsModelled = wxSource === 'station'
   const tafPeriods: TafPeriod[] | null = wx?.taf ? parseTaf(wx.taf) : null
   const usingFallbackWx = !!wx && wx.sourceIcao !== p.icao
@@ -1006,7 +1011,7 @@ export default function AerodromePopup({
                   </span>
                 )}
                 {wxSource === 'station' && (
-                  <span className={css.wxTime}>Modelled · now</span>
+                  <span className={css.wxTime}>{ambientWx?.obsMs != null && fmtObsAge(ambientWx.obsMs) ? `Modelled · ${fmtObsAge(ambientWx.obsMs)}` : 'Modelled'}</span>
                 )}
               </div>
 
@@ -1107,13 +1112,16 @@ export default function AerodromePopup({
                           })}
                         </div>
                       )}
-                      {compassRunway && (
+                      {windStale && (
+                        <div className={css.notamHint} role="alert">⚠ {windIsModelled ? 'Modelled' : 'METAR'} wind is {windStale.ageLabel ?? 'of unknown age'} — too old to use: no runway recommendation or wind gauges. Get a current report before relying on it.</div>
+                      )}
+                      {compassRunway && !windStale && (
                         <RunwayWindPanel thresholds={compassRunway.thresholds} wind={effectiveWind} maxCrosswindKts={maxCrosswindKts} />
                       )}
 
                       {/* Graphical wind-direction/runway compass + speed dial,
                           driven by this METAR's own wind (see effectiveWind). */}
-                      <div className={css.gaugeRow}>
+                      <div className={css.gaugeRow} style={windStale ? { display: 'none' } : undefined}>
                         <WindCompassGauge
                           wind={effectiveWind}
                           runway={primaryRunwayHeading}
@@ -1127,7 +1135,7 @@ export default function AerodromePopup({
                           tile's colour is driven by its own metric threshold (not
                           one shared flight-rule colour for the whole card). */}
                       <div className={css.wxTileGrid}>
-                        <div className={`${css.wxTile} ${css[`wxTile${windTone(effectiveWind)}`]}`}>
+                        <div className={`${css.wxTile} ${css[`wxTile${windTone(effectiveWind)}`]}`} style={windStale ? { display: 'none' } : undefined}>
                           <span className={css.wxTileLabel}>Wind{windIsModelled ? ' (modelled)' : ''}</span>
                           <span className={css.wxTileValue}>
                             {effectiveWind && !effectiveWind.calm && effectiveWind.dirDeg != null && (
@@ -1264,11 +1272,14 @@ export default function AerodromePopup({
                           })}
                         </div>
                       )}
-                      {compassRunway && (
+                      {windStale && (
+                        <div className={css.notamHint} role="alert">⚠ {windIsModelled ? 'Modelled' : 'METAR'} wind is {windStale.ageLabel ?? 'of unknown age'} — too old to use: no runway recommendation or wind gauges. Get a current report before relying on it.</div>
+                      )}
+                      {compassRunway && !windStale && (
                         <RunwayWindPanel thresholds={compassRunway.thresholds} wind={effectiveWind} maxCrosswindKts={maxCrosswindKts} />
                       )}
 
-                      <div className={css.gaugeRow}>
+                      <div className={css.gaugeRow} style={windStale ? { display: 'none' } : undefined}>
                         <WindCompassGauge
                           wind={effectiveWind}
                           runway={primaryRunwayHeading}
@@ -1279,7 +1290,7 @@ export default function AerodromePopup({
                       </div>
 
                       <div className={css.wxTileGrid}>
-                        <div className={`${css.wxTile} ${css[`wxTile${windTone(effectiveWind)}`]}`}>
+                        <div className={`${css.wxTile} ${css[`wxTile${windTone(effectiveWind)}`]}`} style={windStale ? { display: 'none' } : undefined}>
                           <span className={css.wxTileLabel}>Wind{windIsModelled ? ' (modelled)' : ''}</span>
                           <span className={css.wxTileValue}>
                             {effectiveWind && !effectiveWind.calm && effectiveWind.dirDeg != null && (

@@ -368,7 +368,13 @@ export interface AmbientWx {
    *  actually sampled (its response's own latitude/longitude, snapped to the
    *  model grid -- typically a few km). Null when the response omits them. */
   gridDistNm:  number | null
+  /** When the model reading is valid for (epoch ms, Open-Meteo's `current.time`). Null when the response omits it. */
+  obsMs?:      number | null
 }
+
+/** A model reading older than this is never shown (cache / proxy fallbacks must not present yesterday's weather as current). */
+const AMBIENT_MAX_AGE_MS = 3 * 60 * 60 * 1000
+const ambientTooOld = (r: AmbientWx) => r.obsMs != null && Date.now() - r.obsMs > AMBIENT_MAX_AGE_MS
 
 /** Haversine distance in NM (kept local: routeCalc.ts pulls in the WMM package). */
 function gcDistNm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -394,7 +400,7 @@ export async function fetchAmbientWx(
 ): Promise<AmbientWx> {
   const key    = ambientCacheKey(lat, lng)
   const cached = ambientCache.get(key)
-  if (cached && Date.now() < cached.expiresAt) return cached.result
+  if (cached && Date.now() < cached.expiresAt && !ambientTooOld(cached.result)) return cached.result
 
   const vars = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'temperature_2m', 'cloud_cover', 'surface_pressure', 'precipitation']
   // Not snapped: requested at the aerodrome's own (fixed) coordinates, which
@@ -415,7 +421,7 @@ export async function fetchAmbientWx(
     json = await openMeteoJson<typeof json>(url, signal)
   } catch (err) {
     if ((err as { name?: string }).name === 'AbortError') throw err
-    if (cached && Date.now() < cached.expiresAt + STALE_MAX_MS) return cached.result
+    if (cached && cached.result.obsMs != null && Date.now() < cached.expiresAt + STALE_MAX_MS && !ambientTooOld(cached.result)) return cached.result
     throw err
   }
   const speedKts = json.current['wind_speed_10m']
@@ -433,7 +439,9 @@ export async function fetchAmbientWx(
     pressureHpa: json.current['surface_pressure'] != null ? Math.round(json.current['surface_pressure']) : null,
     precipMm:    json.current['precipitation']    != null ? json.current['precipitation']                : null,
     gridDistNm:  json.latitude != null && json.longitude != null ? gcDistNm(lat, lng, json.latitude, json.longitude) : null,
+    obsMs:       typeof json.current['time'] === 'number' ? json.current['time'] * 1000 : null,
   }
+  if (ambientTooOld(result)) throw new Error('Open-Meteo: reading is too old to show')
   ambientCache.set(key, { result, expiresAt: currentExpiresAt(json.current, Date.now()) })
   markCacheDirty('ambientWx')
   return result

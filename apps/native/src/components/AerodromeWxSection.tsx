@@ -97,7 +97,7 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
 
   const {
     metar, effectiveWind, windIsModelled, tafPeriods, usingFallbackWx,
-    compassRunway, compassFavoredEnd, primaryRunwayHeading,
+    compassRunway, compassFavoredEnd, primaryRunwayHeading, windStale,
   } = deriveWxDisplay(wx, runways, icao, selectedRunwayDesig, wxSource, ambientWx)
 
   // ── Density altitude ──────────────────────────────────────────────────
@@ -165,6 +165,8 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
 
   // Header row: flight-rule badge + obs time/age right-aligned (METAR), or
   // "Modelled · now" (Weather station) — same layout as web's .wxHeader.
+  const modelledAge = ambientWx?.obsMs != null ? fmtObsAge(ambientWx.obsMs) : null
+  const modelledLabel = modelledAge ? `Modelled · ${modelledAge}` : 'Modelled'
   const wxHeader = wxSource === 'metar' && metar ? (
     <>
       {metar.flightRule && FR_BADGE[metar.flightRule] && (
@@ -179,7 +181,7 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
       )}
     </>
   ) : wxSource === 'station' ? (
-    <Text style={wxStyles.wxTime}>Modelled · now</Text>
+    <Text style={wxStyles.wxTime}>{modelledLabel}</Text>
   ) : undefined
 
   return (
@@ -236,11 +238,16 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
             {metar && (
               <>
                 {runwayPicker}
-                {compassRunway && (
+                {windStale && (
+                  <View style={wxStyles.staleBox}>
+                    <Text style={wxStyles.staleTxt}>⚠ METAR wind is {windStale.ageLabel ?? 'of unknown age'} — too old to use: no runway recommendation or wind gauges. Get a current report before relying on it.</Text>
+                  </View>
+                )}
+                {compassRunway && !windStale && (
                   <RunwayWindPanel thresholds={compassRunway.thresholds ?? []} wind={effectiveWind} maxCrosswindKts={maxCrosswindKts} />
                 )}
 
-                <View style={wxStyles.gaugeRow}>
+                {!windStale && <View style={wxStyles.gaugeRow}>
                   <WindCompassGauge
                     wind={effectiveWind}
                     runway={primaryRunwayHeading}
@@ -248,10 +255,10 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
                     favoredEndDesignator={compassFavoredEnd?.designator ?? null}
                   />
                   <WindSpeedGauge wind={effectiveWind} tone={windTone(effectiveWind)} />
-                </View>
+                </View>}
 
                 <View style={wxStyles.tileGrid}>
-                  <WxTile wide label="Wind" value={fmtWind(effectiveWind)} tone={windTone(effectiveWind)} arrowDeg={windArrowDeg} />
+                  {!windStale && <WxTile wide label="Wind" value={fmtWind(effectiveWind)} tone={windTone(effectiveWind)} arrowDeg={windArrowDeg} />}
                   <WxTile label="Visibility" value={fmtVis(metar.visM)} tone={visTone(metar.visM)} />
                   <WxTile label="Ceiling" value={metar.ceilingFt != null ? `${formatNumber(metar.ceilingFt)} ft` : metar.clouds === 'CAVOK' ? 'CAVOK' : 'No ceiling'} tone={ceilingTone(metar.ceilingFt)} />
                   <WxTile label="QNH" value={metar.qnh ? metar.qnh.slice(1) : '—'} tone="info" />
@@ -322,11 +329,16 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
                 </View>
 
                 {runwayPicker}
-                {compassRunway && (
+                {windStale && (
+                  <View style={wxStyles.staleBox}>
+                    <Text style={wxStyles.staleTxt}>⚠ Modelled wind is {windStale.ageLabel ?? 'of unknown age'} — too old to use: no runway recommendation or wind gauges. Get a current report before relying on it.</Text>
+                  </View>
+                )}
+                {compassRunway && !windStale && (
                   <RunwayWindPanel thresholds={compassRunway.thresholds ?? []} wind={effectiveWind} maxCrosswindKts={maxCrosswindKts} />
                 )}
 
-                <View style={wxStyles.gaugeRow}>
+                {!windStale && <View style={wxStyles.gaugeRow}>
                   <WindCompassGauge
                     wind={effectiveWind}
                     runway={primaryRunwayHeading}
@@ -334,10 +346,10 @@ export default function AerodromeWxSection({ icao, maxCrosswindKts, lat, lng, el
                     favoredEndDesignator={compassFavoredEnd?.designator ?? null}
                   />
                   <WindSpeedGauge wind={effectiveWind} tone={windTone(effectiveWind)} />
-                </View>
+                </View>}
 
                 <View style={wxStyles.tileGrid}>
-                  <WxTile wide label={`Wind${windIsModelled ? ' (modelled)' : ''}`} value={fmtWind(effectiveWind)} tone={windTone(effectiveWind)} arrowDeg={windArrowDeg} />
+                  {!windStale && <WxTile wide label={`Wind${windIsModelled ? ' (modelled)' : ''}`} value={fmtWind(effectiveWind)} tone={windTone(effectiveWind)} arrowDeg={windArrowDeg} />}
                   {ambientWx.tempC != null && <WxTile label="Temp" value={`${ambientWx.tempC}°C`} tone="info" />}
                   {ambientWx.cloudPct != null && <WxTile label="Cloud cover" value={`${ambientWx.cloudPct}%`} tone="info" />}
                   {ambientWx.pressureHpa != null && <WxTile label="Surface pressure" value={`${ambientWx.pressureHpa} hPa`} tone="info" />}
@@ -489,6 +501,21 @@ function makeWxStyles(theme: ScaledTheme) {
   fallback: {
     color:      theme.statusBoxInfoText,
     fontSize:   theme.textSm,
+    lineHeight: theme.textSm * 1.5,
+  },
+  staleBox: {
+    backgroundColor:   theme.statusBoxWarnBg,
+    borderColor:       theme.statusBoxWarnBorder,
+    borderWidth:       1,
+    borderRadius:      5,
+    paddingHorizontal: theme.space2,
+    paddingVertical:   5,
+    marginBottom:      theme.space2,
+  },
+  staleTxt: {
+    color:      theme.statusBoxWarnText,
+    fontSize:   theme.textSm,
+    fontWeight: '700',
     lineHeight: theme.textSm * 1.5,
   },
   fallbackStrong: {

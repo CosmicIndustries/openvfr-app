@@ -22,12 +22,22 @@ export async function fetchWx(
   // same). Some dataset aerodromes carry a longer pseudo-ICAO (e.g. ESTAGA); fail here instead of sending a
   // request that is certain to 400.
   const code = icao.trim().toUpperCase()
-  if (!/^[A-Z]{4}$/.test(code)) throw new Error(`Weather fetch failed: not an ICAO code (${icao})`)
+  if (!/^[A-Z]{4}$/.test(code)) throw Object.assign(new Error(`Weather fetch failed: not an ICAO code (${icao})`), { notAnIcao: true })
   const url = `${baseUrl}/api/weather?icao=${encodeURIComponent(code)}`
   // Retries transient network blips / 502-504 -- see fetchWithRetry.ts.
   const resp = await fetchWithRetry(url, { signal, headers })
-  if (!resp.ok) throw new Error(`Weather fetch failed: HTTP ${resp.status}`)
+  if (!resp.ok) throw Object.assign(new Error(`Weather fetch failed: HTTP ${resp.status}`), { status: resp.status })
   return resp.json() as Promise<WxResult>
+}
+
+/** Did this error mean "could not reach / use the weather service" (no connection, server down or overloaded) rather than
+ *  "asked about something that has no report" (a pseudo-ICAO, a 4xx)? Drives the "no internet" message, so a pilot never reads
+ *  an outage as "no weather reported". */
+export function isConnectivityError(err: unknown): boolean {
+  const e = err as { name?: string; status?: number; notAnIcao?: boolean }
+  if (e?.name === 'AbortError' || e?.notAnIcao) return false
+  if (typeof e?.status === 'number') return e.status >= 500 || e.status === 429 || e.status === 408
+  return true // fetch rejected without a response: offline / DNS / timeout
 }
 
 // ── Nearest-station fallback ─────────────────────────────────────────────────
@@ -51,6 +61,8 @@ export interface WxWithSource extends WxResult {
   /** Distance from the requested aerodrome to `sourceIcao`, NM -- null when
    *  the requested aerodrome's own report was used (no fallback needed). */
   distNm: number | null
+  /** Nothing was found AND a request failed for connectivity reasons (see isConnectivityError): "no data" here means "could not check", not "no report exists". */
+  fetchFailed?: boolean
 }
 
 // Sequential (not parallel) candidate search shared by fetchWxNearest (which
@@ -64,6 +76,7 @@ async function fetchFirstAvailable(
   signal: AbortSignal | undefined,
   headers: Record<string, string> | undefined,
   maxCandidates: number,
+  state?: { failed: boolean },
 ): Promise<{ wx: WxResult; icao: string; distNm: number } | null> {
   for (const cand of candidates.slice(0, maxCandidates)) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
@@ -73,6 +86,7 @@ async function fetchFirstAvailable(
     } catch (err) {
       if ((err as Error).name === 'AbortError') throw err
       // Candidate fetch failed (network/HTTP) -- try the next-nearest one.
+      if (state && isConnectivityError(err)) state.failed = true
     }
   }
   return null
@@ -97,18 +111,20 @@ export async function fetchWxNearest(
   // icao should fall through to candidates exactly like a malformed/
   // unfetchable CANDIDATE icao already does, not abort the whole search.
   let own: WxResult | null = null
+  const state = { failed: false }
   try {
     own = await fetchWx(icao, baseUrl, signal, headers)
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
+    if (isConnectivityError(err)) state.failed = true
   }
   if (own && (own.metar || own.taf)) return { ...own, sourceIcao: icao, distNm: null }
 
-  const found = await fetchFirstAvailable(nearby, baseUrl, signal, headers, maxCandidates)
+  const found = await fetchFirstAvailable(nearby, baseUrl, signal, headers, maxCandidates, state)
   if (found) return { ...found.wx, sourceIcao: found.icao, distNm: found.distNm }
   // Nothing found anywhere nearby -- report against the originally-requested
   // ICAO so callers show "no data" for the right identifier.
-  return { metar: null, taf: null, sourceIcao: icao, distNm: null }
+  return { metar: null, taf: null, sourceIcao: icao, distNm: null, fetchFailed: state.failed }
 }
 
 /**

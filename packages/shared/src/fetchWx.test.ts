@@ -92,6 +92,19 @@ describe('fetchWxResolved', () => {
     expect(result.modelWind).toEqual({ dirDeg: 250, speedKts: 12 })
   })
 
+  it('flags fetchFailed when the weather service is unreachable, not when there is simply no report', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Network request failed') }))
+    const offline = await fetchWxResolved('ESSA', 59.61, 17.91, [])
+    expect(offline.fetchFailed).toBe(true)
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/api/weather')) return mockResponse(200, { metar: null, taf: null })
+      throw new TypeError('Network request failed')
+    }))
+    const noReport = await fetchWxResolved('ESSB', 59.71, 17.81, [])
+    expect(noReport.fetchFailed).toBe(false)
+  })
+
   it('never touches Open-Meteo when a real METAR/TAF was found', async () => {
     const calls: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {

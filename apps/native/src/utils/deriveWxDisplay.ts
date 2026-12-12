@@ -27,6 +27,7 @@
 import {
   decodeMetar, parseMetarWind, type WxResolved, type ParsedWind, type MetarDecoded,
 } from '@open-vfr/shared/fetchWx'
+import { staleWindInfo } from '@open-vfr/shared/wxFormat'
 import type { AmbientWx } from '@open-vfr/shared/fetchWind'
 import { computeRunwayWind, effectiveMagBrg, type RunwayWindEnd } from '@open-vfr/shared/runwayWind'
 import { parseTaf, type TafPeriod } from '@open-vfr/shared/parseTaf'
@@ -53,6 +54,8 @@ export interface WxDisplay {
   ambientWind:            ParsedWind | null
   effectiveWind:          ParsedWind | null
   windIsModelled:         boolean
+  /** Non-null when the wind of the selected source is too old to base a runway choice on (effectiveWind is then null). */
+  windStale:              { ageLabel: string | null } | null
   tafPeriods:             TafPeriod[] | null
   usingFallbackWx:        boolean
   allRunwayWindEnds:      RunwayWindEnd[]
@@ -76,7 +79,10 @@ export function deriveWxDisplay(
   const ambientWind: ParsedWind | null = ambientWx
     ? { dirDeg: ambientWx.dirDeg, speedKt: ambientWx.speedKts, gustKt: ambientWx.gustKts, variable: false, calm: ambientWx.speedKts === 0 }
     : null
-  const effectiveWind = wxSource === 'station' ? ambientWind : surfaceWind
+  const windStale = wxSource === 'station'
+    ? (ambientWx ? staleWindInfo('station', ambientWx.obsMs) : null)
+    : (metar ? staleWindInfo('metar', metar.obsMs) : null)
+  const effectiveWind = windStale ? null : wxSource === 'station' ? ambientWind : surfaceWind
   const windIsModelled = wxSource === 'station'
   const tafPeriods: TafPeriod[] | null = wx?.taf ? parseTaf(wx.taf) : null
   const usingFallbackWx = !!wx && icao != null && wx.sourceIcao !== icao
@@ -100,7 +106,7 @@ export function deriveWxDisplay(
   })()
 
   return {
-    metar, surfaceWind, ambientWind, effectiveWind, windIsModelled, tafPeriods, usingFallbackWx,
+    metar, surfaceWind, ambientWind, effectiveWind, windIsModelled, windStale, tafPeriods, usingFallbackWx,
     allRunwayWindEnds, longestRunway, compassRunway, compassRunwayWindEnds, compassFavoredEnd, primaryRunwayHeading,
   }
 }
