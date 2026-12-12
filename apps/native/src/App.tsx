@@ -43,6 +43,8 @@ import { SystemMessages } from './components/SystemMessages'
 import { AppUpdateGate } from './components/AppUpdateGate'
 import { AppUpdateBanner } from './components/AppUpdateBanner'
 import * as Updates from 'expo-updates'
+import { inSafeMode, leaveSafeMode } from './utils/bootGuard'
+import { SafeModeScreen } from './components/SafeModeScreen'
 
 function AppShell() {
   const styles = useThemedStyles(makeStyles)
@@ -94,6 +96,8 @@ function UserScoped({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // After repeated crashes at start (utils/bootGuard.ts): no map, look for the update that fixes it. First, so nothing else runs.
+  const [safeMode, setSafeMode] = React.useState(inSafeMode)
   // Checked on launch and on every return to the foreground: below the
   // server's minimum build, the blocking UpdateRequired page replaces the
   // whole app (see useForceUpdate.ts's header comment). Replaces, not
@@ -101,6 +105,7 @@ export default function App() {
   // block is never newly imposed at flying speed, so nothing in flight is
   // torn down; an open flight log is closed by the orphan recovery later.
   const forceUpdate = useForceUpdate()
+  if (safeMode) return <SafeModeScreen onStartNormally={() => { leaveSafeMode(); setSafeMode(false) }} />
   if (forceUpdate.required) return <UpdateRequired onUpdate={forceUpdate.openUpdate} />
 
   return (

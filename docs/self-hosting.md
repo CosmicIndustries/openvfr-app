@@ -722,6 +722,14 @@ build; each binary only takes updates built for its exact native setup.
   safe moment instead: the app restarts into it when it was just opened or
   comes back from the background, never while a flight is active, and at most
   once per update (`apps/native/src/components/AppUpdateGate.tsx`).
+  A crash at start that expo-updates cannot recover from (a native exception
+  in the map library, say) is caught by a crash-loop breaker: a start counts
+  as unhealthy until the map style has loaded and the app stayed up ten
+  seconds (or went to the background). After two unhealthy starts in a row
+  with the same update, the next start shows a screen without the map that
+  fetches an update and restarts into it, with "Start normally" to try again
+  (`apps/native/src/utils/bootGuard.ts`, `SafeModeScreen.tsx`; rules in
+  `packages/shared/src/bootGuard.ts`).
 - `EXPO_UPDATES_CODE_SIGNING_CERT`: the signing certificate, as its PEM text
   (handy as a CI variable; written to the gitignored
   `apps/native/.updates-certificate.pem` when the config loads) or as a path

@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./bootGuard": "./src/bootGuard.ts",
     "./fplMessage": "./src/fplMessage.ts",
     "./jwtSubject": "./src/jwtSubject.ts",
     "./callsignFormat": "./src/callsignFormat.ts",

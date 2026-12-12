@@ -8,6 +8,7 @@ import {
 } from '@open-vfr/shared/basemapStack'
 import { showTrajectoryLine, DEFAULT_AUTO_FLY_THRESHOLDS, type AutoFlyThresholds } from '@open-vfr/shared/autoFlyDetect'
 import { obstacleLabelExpression } from '@open-vfr/shared/obstacleHeights'
+import { reportMapStyleLoaded } from '../utils/bootGuard'
 import React, { useRef, useCallback, useMemo, useEffect, useState } from 'react'
 import { NOTAM_OBSTACLE_MIN_ZOOM } from '@open-vfr/shared/notamMapLayers'
 import { AERODROME_LETTER_LAYER, PARA_ZONE_SYMBOL_LAYER, AERODROME_ACTIVITY_LAYERS, AERODROME_ACTIVITY_SOURCE, aerodromeActivityPoints, MODEL_FLYING_IMAGE, PARACHUTING_IMAGE, OSM_HELIPAD_IMAGE, OSM_HELIPAD_LAYER, OSM_MODEL_FIELD_IMAGE, OSM_MODEL_FIELD_LAYER, OSM_STRIP_IMAGE, WINDSOCK_IMAGE, WINDSOCK_LAYER, aerodromeIconImage, aerodromeIconRotate } from '@open-vfr/shared/aerodromeSymbol'
@@ -3999,7 +4000,7 @@ export const AviationMap = React.memo(function AviationMap({
         onLongPress={handleMapLongPress}
         // See handleMapLoadFailure / styleLoaded doc comment above (landuse
         // mount-timing + OOM-triggered blank-basemap fix).
-        onDidFinishLoadingStyle={() => setStyleLoaded(true)}
+        onDidFinishLoadingStyle={() => { reportMapStyleLoaded(); setStyleLoaded(true) }}
         onDidFailLoadingMap={handleMapLoadFailure}
         // Drives the readyStage settle-detection above -- see that state's
         // doc comment (structural fix for the landuse/hillshade/contours

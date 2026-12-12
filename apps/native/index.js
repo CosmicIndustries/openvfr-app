@@ -1,4 +1,6 @@
 import { registerRootComponent } from 'expo'
+// First: counts this start for the crash-loop breaker before anything can crash (src/utils/bootGuard.ts).
+import './src/utils/bootGuard'
 // Before anything fetches from the tile host: adds its key to those fetches.
 import './src/tileKeyFetch'
 import {
