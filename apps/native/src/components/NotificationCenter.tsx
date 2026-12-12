@@ -22,6 +22,8 @@
  * insets.top padding applied — see MapScreen.tsx's outer container).
  */
 
+import { airspaceLimitLabel } from '@open-vfr/shared/units'
+import { useSettingsContext } from '../context/SettingsContext'
 import React, { useEffect, useMemo, useState } from 'react'
 import { summarizeObstructionAlerts, obstructionSummaryText, obstructionDistLabel } from '@open-vfr/shared/obstructionPoints'
 import { airspaceGroupLines, layoutAlertStack, GPS_STATE_TEXT, type AlertTier, type GpsState } from '@open-vfr/shared/alertStack'
@@ -195,6 +197,8 @@ export function NotificationCenter({
   )
   const styles = useThemedStyles(makeStyles)
   const scaledTheme = useScaledTheme()
+  const { settings } = useSettingsContext()
+  const limits = (lower: string, upper: string) => `${airspaceLimitLabel(lower, settings.units)} \u2013 ${airspaceLimitLabel(upper, settings.units)}`
   useEffect(() => {
     if (!reminderNote || !onDismissReminder) return
     const id = setTimeout(onDismissReminder, AUTO_DISMISS_MS)
@@ -276,7 +280,7 @@ export function NotificationCenter({
       badge: airspaceSeverityLabel(a),
       status: airspaceStatus(a),
       title: a.name,
-      meta: `${a.lower} \u2013 ${a.upper}`,
+      meta: limits(a.lower, a.upper),
       dismissible: true,
       onDismiss: () => onDismissAirspace(a.key),
       phrase: onRoute(a.key, a.severity) ? null : airspaceAlertPhrase(a),
@@ -332,7 +336,7 @@ export function NotificationCenter({
       badge: clsLabel(n.cls, n.type),
       status: n.direction === 'entered' ? '\u25b6 ENTERED' : '\u25c0 LEFT',
       title: n.name,
-      meta: `${n.lower} \u2013 ${n.upper}`,
+      meta: limits(n.lower, n.upper),
       dismissible: false,
       // Blue (advisory class E/F etc.) transitions are not worth a voice in the headset.
       phrase: n.severity === 'blue' || onRoute(n.key, n.severity) ? null : airspaceEventPhrase(n.cls, n.type, n.direction, n.severity),

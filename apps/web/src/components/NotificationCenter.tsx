@@ -13,6 +13,8 @@
  *   - WaypointReminderToast   (transient, single item, 30s auto-dismiss)
  */
 
+import { useUnits } from '../db/useSettings'
+import { airspaceLimitLabel } from '@open-vfr/shared/units'
 import { useEffect, useState } from 'react'
 import { summarizeObstructionAlerts, obstructionSummaryText, obstructionDistLabel } from '@open-vfr/shared/obstructionPoints'
 import { airspaceGroupLines, alertCardBudget, layoutAlertStack, GPS_STATE_TEXT, type AlertTier, type GpsState } from '@open-vfr/shared/alertStack'
@@ -124,6 +126,8 @@ export function NotificationCenter({
   reminderNote, onDismissReminder,
   planningNotice, onDismissPlanning, gpsState = null,
 }: Props) {
+  const [units] = useUnits()
+  const limits = (lower: string, upper: string) => `${airspaceLimitLabel(lower, units)} – ${airspaceLimitLabel(upper, units)}`
   // Height of the map area the stack sits in: a short one gets chips instead of cards (alertCardBudget).
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [mapH, setMapH] = useState<number | null>(null)
@@ -196,7 +200,7 @@ export function NotificationCenter({
       badge: airspaceSeverityLabel(a),
       status: airspaceStatus(a),
       title: a.name,
-      meta: `${a.lower} – ${a.upper}`,
+      meta: limits(a.lower, a.upper),
       dismissible: true,
       onDismiss: () => onDismissAirspace(a.key),
     })
@@ -250,7 +254,7 @@ export function NotificationCenter({
       badge: clsLabel(n.cls, n.type),
       status: n.direction === 'entered' ? '▶ ENTERED' : '◀ LEFT',
       title: n.name,
-      meta: `${n.lower} – ${n.upper}`,
+      meta: limits(n.lower, n.upper),
       dismissible: false,
       transient: true,
     })

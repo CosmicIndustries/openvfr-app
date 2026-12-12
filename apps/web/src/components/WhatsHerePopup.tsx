@@ -4,6 +4,8 @@ import type { NavaidFeature, WaypointFeature, ObstacleFeature, LandmarkFeature }
 import type { AirspaceFeature } from './AirspacePopup'
 import type { RouteWaypoint } from '../utils/routeCalc'
 import css from './WhatsHerePopup.module.css'
+import { useUnits } from '../db/useSettings'
+import { airspaceLimitLabel } from '@open-vfr/shared/units'
 import { IconChevronDown, IconChevronRight, IconX } from '@tabler/icons-react'
 
 // ── Item type union ───────────────────────────────────────────────────────────
@@ -97,6 +99,7 @@ export default function WhatsHerePopup({
   items, airspaceFeatures, lng, lat,
   routeActionFor, onTrack, onSaveUserWaypoint, onClose,
 }: Props) {
+  const [units] = useUnits()
   const pointAction = routeActionFor({ lng, lat }, true)
   const [airspaceOpen, setAirspaceOpen] = useState(true)
   const [saveName, setSaveName] = useState<string | null>(null)
@@ -167,7 +170,7 @@ export default function WhatsHerePopup({
                     {a.class}
                   </span>
                   <span className={css.airspaceName}>{a.name}</span>
-                  <span className={css.airspaceAlt}>{a.lower} – {a.upper}</span>
+                  <span className={css.airspaceAlt}>{airspaceLimitLabel(a.lower, units)} – {airspaceLimitLabel(a.upper, units)}</span>
                 </li>
               ))}
             </ul>

@@ -18,6 +18,7 @@ import RouteActionButton, { type RouteActionProps } from './RouteActionButton'
 import { obstacleFigureRows, type ObstacleFigures } from '@open-vfr/shared/obstaclePopup'
 import { useHoldingRows } from './FeaturePopup'
 import { useUnits } from '../db/useSettings'
+import { airspaceLimitLabel } from '@open-vfr/shared/units'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -509,7 +510,7 @@ export default function AirspacePopup({ features, regionalNotams = NO_NOTAM_HITS
         {sorted.length > 0 && (
         <div className={css.stripWrap}>
           <span className={css.stripLabel}>
-            {hasUnl ? 'UNL' : (sorted[0]?.upper ?? '')}
+            {hasUnl ? 'UNL' : airspaceLimitLabel(sorted[0]?.upper, units)}
           </span>
           <svg
             className={css.strip}
@@ -663,7 +664,7 @@ export default function AirspacePopup({ features, regionalNotams = NO_NOTAM_HITS
                 <div className={`${css.bandTop} ${css.bandTopNoWrap}`}>
                   {/* Altitude first and biggest: the one thing a pilot
                       needs from this row at a glance. */}
-                  <span className={css.altBadge}>{f.lower} – {isUnl ? 'UNL' : f.upper}</span>
+                  <span className={css.altBadge}>{airspaceLimitLabel(f.lower, units)} – {isUnl ? 'UNL' : airspaceLimitLabel(f.upper, units)}</span>
                   {/* A restricted area is type "Restricted" and class "Restricted": one pill says it once. */}
                   {!sameLabel && <span className={`${css.typeTag} ${css.pushRight}`}>{typeText}</span>}
                   <span className={`${css.classBadge}${sameLabel ? ` ${css.pushRight}` : ''}`} style={chipStyle(c)}>

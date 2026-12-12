@@ -10,6 +10,7 @@ import { formatNumber } from '@open-vfr/shared/formatNumber'
 import { obstacleFigures, landmarkFigures, obstacleFigureRows } from '@open-vfr/shared/obstaclePopup'
 import { navaidSubtitle, isNdbType, waypointTypeLabel, navaidBaseRows } from '@open-vfr/shared/waypointLabels'
 import { useUnits } from '../db/useSettings'
+import { airspaceLimitLabel } from '@open-vfr/shared/units'
 import { OBSTACLE_COLORS, NAVAID_COLORS, WAYPOINT_COLORS } from '@open-vfr/shared/featureColors'
 
 // ── Feature type definitions ──────────────────────────────────────────────────
@@ -238,6 +239,7 @@ function LocalAreaHeader({ f }: { f: LocalAreaFeature }) {
 }
 
 function LocalAreaBody({ f }: { f: LocalAreaFeature }) {
+  const [units] = useUnits()
   return (
     <div className={css.body}>
       {f.name && <div className={css.name}>{f.name}</div>}
@@ -262,7 +264,7 @@ function LocalAreaBody({ f }: { f: LocalAreaFeature }) {
       {f.airspace && f.airspace.length > 0 && (
         <div className={css.row}>
           <span className={css.label}>Airspace here</span>
-          <span className={css.value}>{f.airspace.map(a => `${a.class} ${a.name} ${a.lower}–${a.upper}`).join(' · ')}</span>
+          <span className={css.value}>{f.airspace.map(a => `${a.class} ${a.name} ${airspaceLimitLabel(a.lower, units)}–${airspaceLimitLabel(a.upper, units)}`).join(' · ')}</span>
         </div>
       )}
       {f.source && <div className={css.source}>Source: {f.source}</div>}

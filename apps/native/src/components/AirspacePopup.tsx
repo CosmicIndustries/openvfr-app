@@ -26,6 +26,7 @@ import { RouteActionPill, type RouteActionData } from './RouteActionPill'
 import { PlaceSymbol, PLACE_ICON } from './PlaceSymbol'
 import NotamViewControls from './NotamViewControls'
 import { formatNumber } from '@open-vfr/shared/formatNumber'
+import { airspaceLimitLabel, heightLabel, type Units } from '@open-vfr/shared/units'
 import { subjectVsLayer } from '@open-vfr/shared/subjectVsLayer'
 import { obstacleFigureRows, type ObstacleFigures } from '@open-vfr/shared/obstaclePopup'
 import { useSettingsContext } from '../context/SettingsContext'
@@ -371,10 +372,13 @@ function makeDetailStyles(theme: ScaledTheme) {
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-function altBadge(f: AirspaceFeatureProps): string {
-  const lo = f.lower ?? (f.lower_ft != null ? `${f.lower_ft} ft` : 'GND')
-  const hi = f.upper ?? (f.upper_ft != null ? `${f.upper_ft} ft` : '—')
-  return `${lo} – ${hi}`
+// The limits as published, in the pilot's unit system (a model area is published in metres, the rest in feet / FL).
+function limitText(label: string | undefined | null, ft: number | null | undefined, fallback: string, units: Units): string {
+  if (label) return airspaceLimitLabel(label, units)
+  return ft != null ? heightLabel(ft, units) : fallback
+}
+function altBadge(f: AirspaceFeatureProps, units: Units): string {
+  return `${limitText(f.lower, f.lower_ft, 'GND', units)} – ${limitText(f.upper, f.upper_ft, '—', units)}`
 }
 function utcNow(): string {
   const d   = new Date()
@@ -579,7 +583,7 @@ export function AirspacePopup({ features, regionalNotams = [], subject = null, r
                     {/* Altitude first and biggest: the one thing a pilot
                         needs from this row at a glance. */}
                     <View style={styles.badgesSplit}>
-                      <Text style={styles.altTxt}>{altBadge(f)}</Text>
+                      <Text style={styles.altTxt}>{altBadge(f, settings.units)}</Text>
                       <View style={styles.chipsRight}>
                         {/* A restricted area is type "Restricted" and class "Restricted": one pill says it once. */}
                         {f.type && (TYPE_LABEL[f.type] ?? f.type).toLowerCase() !== (CLASS_LABEL[cls] ?? cls).toLowerCase() && <Chip color={color} label={TYPE_LABEL[f.type] ?? f.type} />}
@@ -599,10 +603,10 @@ export function AirspacePopup({ features, regionalNotams = [], subject = null, r
                 {isOpen && (
                   <View style={styles.expandedContent}>
                     {f.type && <DetailRow label="Type"  value={TYPE_LABEL[f.type] ?? f.type} />}
-                    <DetailRow label="Lower" value={f.lower ?? (f.lower_ft != null ? `${f.lower_ft} ft` : 'GND')} />
-                    <DetailRow label="Upper" value={f.upper ?? (f.upper_ft != null ? `${f.upper_ft} ft` : '—')} />
+                    <DetailRow label="Lower" value={limitText(f.lower, f.lower_ft, 'GND', settings.units)} />
+                    <DetailRow label="Upper" value={limitText(f.upper, f.upper_ft, '—', settings.units)} />
                     {f.lower_ft != null && f.upper_ft != null && (
-                      <DetailRow label="Thickness" value={`${formatNumber((f.upper_ft - f.lower_ft))} ft`} />
+                      <DetailRow label="Thickness" value={heightLabel(f.upper_ft - f.lower_ft, settings.units)} />
                     )}
                     {f.frequencies && f.frequencies.length > 0 && (
                       <View style={styles.section}>
