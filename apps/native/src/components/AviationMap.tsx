@@ -273,6 +273,8 @@ export type AviationMapProps = {
   profileCursorStore?: ValueStore<ProfileCursor | null>
   /** 'time' = marks at 1/3/5 min ahead; 'nm' = marks at 1/3/5 NM ahead */
   trajectoryMode?: 'time' | 'nm'
+  /** Ground speed (kt) from which the trajectory line is drawn: the aircraft's takeoff speed, so nothing is projected while taxiing. */
+  trajectoryMinKts?: number
   onFeatureTap?:  (features: Feature[], lngLat: [number, number]) => void
   /** Long-press on the map (not on the route): the spot, and its screen
    *  point in map coordinates (for a bubble there). */
@@ -2307,6 +2309,7 @@ export const AviationMap = React.memo(function AviationMap({
   basemapMode   = 'vector' as const,
   trajectoryNm   = 5,
   trajectoryMode = 'time' as const,
+  trajectoryMinKts = 30,
   pastTrack,
   pastTrackGeoJson,
   screenFocused = true,
@@ -3926,7 +3929,7 @@ export const AviationMap = React.memo(function AviationMap({
 
   // Trajectory: main line + 3 perpendicular tick marks (matches web)
   const trajectoryFC: FeatureCollection = useMemo(() => {
-    if (!ownship || ownship.speedKts < 5) {
+    if (!ownship || ownship.speedKts < trajectoryMinKts) {
       return { type: 'FeatureCollection', features: [] }
     }
     const { lat, lng, speedKts, trackDeg } = ownship
@@ -3960,7 +3963,7 @@ export const AviationMap = React.memo(function AviationMap({
         ...ticks,
       ],
     }
-  }, [ownship, trajectoryNm, trajectoryMode])
+  }, [ownship, trajectoryNm, trajectoryMode, trajectoryMinKts])
 
   // Coarse own altitude for the terrain-colour reference (100 ft steps): the
   // memoized static layers must not see every position tick.

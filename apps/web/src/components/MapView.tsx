@@ -1180,6 +1180,10 @@ export default function MapView({ auth }: { auth: AuthState }) {
     () => autoFlyThresholds(selectedAircraftProfile?.takeoffSpeedKts, selectedAircraftProfile?.category),
     [selectedAircraftProfile?.takeoffSpeedKts, selectedAircraftProfile?.category],
   )
+  // The trajectory line only shows from the aircraft's takeoff speed (profile, else category default, else 30 kt): while
+  // taxiing the GPS track is noisy and a straight 5-min projection across the apron is misleading clutter.
+  const trajectoryMinKtsRef = useRef(flyThresholds.takeoffKts)
+  trajectoryMinKtsRef.current = flyThresholds.takeoffKts
   // Recent real fixes (on the ground: the passive position) for useFlightLog
   // to start a log at the takeoff roll (@open-vfr/shared/flightLogPreroll).
   const prerollRef = useRef<TrackPoint[]>([])
@@ -4994,11 +4998,11 @@ export default function MapView({ auth }: { auth: AuthState }) {
     }
 
     // Update trajectory line: main line + tick marks at 1, 3, 5 min or NM.
-    // Hidden when speed is near-zero (prevents a random line while taxiing at 0 kts).
+    // Hidden below the aircraft's takeoff speed (no projected path while standing or taxiing).
     const trajSource = map.getSource('aircraft-trajectory') as GeoJSONSource | undefined
     if (trajSource) {
       const spd = gpsPosition.speedKts
-      if (spd >= 5) {
+      if (spd >= trajectoryMinKtsRef.current) {
         const mode   = trajectoryModeRef.current
         // Distances in NM for each mark (time mode: minutes-ahead × speed, dist mode: NM directly)
         const marks  = mode === 'time'
