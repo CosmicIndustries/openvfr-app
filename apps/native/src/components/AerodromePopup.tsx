@@ -417,7 +417,7 @@ export function AerodromePopup({ feature, maxCrosswindKts, onClose, onRunwayWind
                   {freqs.map((f, i) => (
                     <Row
                       key={i}
-                      label={`${serviceLabel(f.service)}${f.callsign ? ` — ${formatCallsign(f.callsign)}` : ''}`}
+                      label={`${serviceLabel(f.service, f.callsign)}${f.callsign ? ` — ${formatCallsign(f.callsign)}` : ''}`}
                       value={f.freq_mhz.toFixed(3)}
                     />
                   ))}
@@ -429,7 +429,7 @@ export function AerodromePopup({ feature, maxCrosswindKts, onClose, onRunwayWind
                   {unitFreqs.map((f, i) => (
                     <Row
                       key={i}
-                      label={`${serviceLabel(f.service)} — ${formatCallsign(f.callsign)} (${f.airspace})`}
+                      label={`${serviceLabel(f.service, f.callsign)} — ${formatCallsign(f.callsign)} (${f.airspace})`}
                       sub={f.note}
                       value={f.freq_mhz.toFixed(3)}
                     />

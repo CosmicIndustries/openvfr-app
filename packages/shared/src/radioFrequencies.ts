@@ -10,6 +10,7 @@
 export interface RadioFrequencyLike {
   service?: string
   freq_mhz?: number | null
+  callsign?: string | null
 }
 
 /** An airspace's unit channel. `note` is a condition from the AIP ("When Såtenäs APP open"); absent when the channel always applies. */
@@ -47,8 +48,17 @@ const SERVICE_LABEL: Record<string, string> = {
   OTHER: 'OTHER',
 }
 
-export function serviceLabel(code: string | null | undefined): string {
+/** The service a channel is: sources type many air-ground radio channels "INFO" (the AIP) or "OTHER", while the station names itself
+ *  "<Place> Radio" (Sövde Radio, Falköping Radio). A generic type with a callsign ending in "Radio" is an air-ground radio channel:
+ *  RADIO, as it is where the source says so (49 Swedish ones). A specific type (AFIS, TWR, ...) is never changed. */
+export function effectiveService(code: string | null | undefined, callsign?: string | null): string {
   const c = (code ?? '').trim()
+  const generic = c === '' || /^(INFO|OTHER)$/i.test(c)
+  return generic && /\bRADIO\s*$/i.test(callsign ?? '') ? 'RADIO' : c
+}
+
+export function serviceLabel(code: string | null | undefined, callsign?: string | null): string {
+  const c = effectiveService(code, callsign)
   return SERVICE_LABEL[c.toUpperCase()] ?? c
 }
 
@@ -63,14 +73,14 @@ const RANK: Record<string, number> = {
   ACS: 7, ACC: 7, CONTROL: 7,
 }
 
-export function serviceRank(code: string | null | undefined): number {
-  return RANK[(code ?? '').trim().toUpperCase()] ?? 99
+export function serviceRank(code: string | null | undefined, callsign?: string | null): number {
+  return RANK[effectiveService(code, callsign).toUpperCase()] ?? 99
 }
 
 /** A copy sorted by service in reading order (stable). */
 export function sortFrequencies<F extends RadioFrequencyLike>(list: readonly F[]): F[] {
   return list
     .map((f, i) => ({ f, i }))
-    .sort((a, b) => serviceRank(a.f.service) - serviceRank(b.f.service) || a.i - b.i)
+    .sort((a, b) => serviceRank(a.f.service, a.f.callsign) - serviceRank(b.f.service, b.f.callsign) || a.i - b.i)
     .map((x) => x.f)
 }

@@ -577,7 +577,7 @@ export default function AerodromePopup({
   const headerGlance = useMemo(() => {
     const prim = primaryFrequency(p.frequencies)
     const parts: string[] = []
-    if (prim) parts.push(`${serviceLabel(prim.service)} ${prim.freq_mhz.toFixed(3)}`)
+    if (prim) parts.push(`${serviceLabel(prim.service, prim.callsign)} ${prim.freq_mhz.toFixed(3)}`)
     if (longestRunway?.length_m != null) {
       const dims = longestRunway.width_m ? `${longestRunway.length_m}×${longestRunway.width_m} m` : `${longestRunway.length_m} m`
       parts.push([surfaceLabel(longestRunway.surface), dims].filter(Boolean).join(' '))
@@ -793,7 +793,7 @@ export default function AerodromePopup({
                   <tbody>
                     {freqs.map((f, i) => (
                       <tr key={i}>
-                        <td className={css.freqType}>{serviceLabel(f.service)}</td>
+                        <td className={css.freqType}>{serviceLabel(f.service, f.callsign)}</td>
                         <td className={css.freqMhz}>{f.freq_mhz.toFixed(3)}</td>
                         <td className={css.freqCallsign}>{formatCallsign(f.callsign)}</td>
                       </tr>
@@ -811,7 +811,7 @@ export default function AerodromePopup({
                   <tbody>
                     {unitFreqs.map((f, i) => (
                       <tr key={i} title={`${f.airspace} (class ${f.airspaceClass}, from ${f.lower})`}>
-                        <td className={css.freqType}>{serviceLabel(f.service)}</td>
+                        <td className={css.freqType}>{serviceLabel(f.service, f.callsign)}</td>
                         <td className={css.freqMhz}>{f.freq_mhz.toFixed(3)}</td>
                         <td className={css.freqCallsign}>
                           {formatCallsign(f.callsign)} <span className={css.freqArea}>{f.airspace}</span>
