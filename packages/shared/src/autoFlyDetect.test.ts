@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { initialAutoFlyState, stepAutoFly, autoFlyThresholds, lowestRecentAltFt, type AutoFlyState, type AutoFlyThresholds } from './autoFlyDetect'
+import { initialAutoFlyState, stepAutoFly, autoFlyThresholds, lowestRecentAltFt, showTrajectoryLine, type AutoFlyState, type AutoFlyThresholds } from './autoFlyDetect'
 
 // Default: 1000 ft above 100 ft terrain, i.e. clearly in the air.
 const AIR = { altFt: 1100, groundFt: 100 }
@@ -149,5 +149,33 @@ describe('lowestRecentAltFt', () => {
     expect(lowestRecentAltFt(r.state, 120_000, 5 * 60_000)).toBe(100)
     expect(lowestRecentAltFt(r.state, 120_000, 60_000)).toBe(200)
     expect(lowestRecentAltFt(initialAutoFlyState(), 0)).toBe(null)
+  })
+})
+
+describe('showTrajectoryLine', () => {
+  const thr = autoFlyThresholds(30) // takeoff 30, airborne 40
+  it('below takeoff speed: hidden unless clearly in the air', () => {
+    expect(showTrajectoryLine(0, thr)).toBe(false)
+    expect(showTrajectoryLine(4, thr, 2000, 100)).toBe(false)   // standing still, never
+    expect(showTrajectoryLine(29, thr)).toBe(false)             // taxi, nothing known
+    expect(showTrajectoryLine(29, thr, 150, 100)).toBe(false)   // taxi, on the ground
+    expect(showTrajectoryLine(29, thr, 2000, 100)).toBe(true)   // slow approach / hover well above the ground
+    expect(showTrajectoryLine(60, autoFlyThresholds(65), 1500, 100)).toBe(true) // wrongly high profile speed, in the air
+  })
+  it('NaN speed never shows', () => {
+    expect(showTrajectoryLine(NaN, thr, 2000, 100)).toBe(false)
+  })
+  it('between takeoff and airborne speed: hidden when provably on the ground', () => {
+    expect(showTrajectoryLine(35, thr, 150, 100)).toBe(false) // 50 ft above terrain
+    expect(showTrajectoryLine(35, thr, 400, 100)).toBe(true)  // 300 ft above
+  })
+  it('unknown altitude or terrain: speed alone decides', () => {
+    expect(showTrajectoryLine(35, thr, null, 100)).toBe(true)
+    expect(showTrajectoryLine(35, thr, 150, null)).toBe(true)
+    expect(showTrajectoryLine(35, thr)).toBe(true)
+  })
+  it('at airborne speed and above: always, even low (takeoff roll, low pass)', () => {
+    expect(showTrajectoryLine(40, thr, 120, 100)).toBe(true)
+    expect(showTrajectoryLine(80, thr, 110, 100)).toBe(true)
   })
 })

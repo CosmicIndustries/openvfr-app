@@ -9,7 +9,7 @@ import AutoFlyPrompt from './AutoFlyPrompt'
 import { useThrottledValue } from '../hooks/useThrottledValue'
 import { useStableProps } from '../hooks/useStableProps'
 import { useAutoFlyDetect } from '../hooks/useAutoFlyDetect'
-import { autoFlyThresholds, AUTO_FLY_RECENT_FLIGHT_MS } from '@open-vfr/shared/autoFlyDetect'
+import { autoFlyThresholds, showTrajectoryLine, AUTO_FLY_RECENT_FLIGHT_MS } from '@open-vfr/shared/autoFlyDetect'
 import { useRecentlyEnded } from '../hooks/useRecentlyEnded'
 import { iasToTas } from '@open-vfr/shared/airspeed'
 import MapToolbar, { type ToolGroupDef, type ToolItem } from './MapToolbar'
@@ -1182,8 +1182,8 @@ export default function MapView({ auth }: { auth: AuthState }) {
   )
   // The trajectory line only shows from the aircraft's takeoff speed (profile, else category default, else 30 kt): while
   // taxiing the GPS track is noisy and a straight 5-min projection across the apron is misleading clutter.
-  const trajectoryMinKtsRef = useRef(flyThresholds.takeoffKts)
-  trajectoryMinKtsRef.current = flyThresholds.takeoffKts
+  const trajectoryThrRef = useRef(flyThresholds)
+  trajectoryThrRef.current = flyThresholds
   // Recent real fixes (on the ground: the passive position) for useFlightLog
   // to start a log at the takeoff roll (@open-vfr/shared/flightLogPreroll).
   const prerollRef = useRef<TrackPoint[]>([])
@@ -4998,11 +4998,11 @@ export default function MapView({ auth }: { auth: AuthState }) {
     }
 
     // Update trajectory line: main line + tick marks at 1, 3, 5 min or NM.
-    // Hidden below the aircraft's takeoff speed (no projected path while standing or taxiing).
+    // Hidden while standing or taxiing: below the aircraft's takeoff speed, or slow and provably on the ground (showTrajectoryLine).
     const trajSource = map.getSource('aircraft-trajectory') as GeoJSONSource | undefined
     if (trajSource) {
       const spd = gpsPosition.speedKts
-      if (spd >= trajectoryMinKtsRef.current) {
+      if (showTrajectoryLine(spd, trajectoryThrRef.current, gpsPosition.noAlt ? null : gpsPosition.altFt, terrainFtRef.current)) {
         const mode   = trajectoryModeRef.current
         // Distances in NM for each mark (time mode: minutes-ahead × speed, dist mode: NM directly)
         const marks  = mode === 'time'

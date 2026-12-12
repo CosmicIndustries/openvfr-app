@@ -140,6 +140,33 @@ export function seemsAirborne(
   return altFt - Math.min(...history.map(h => h.altFt)) >= CLIMB_FT
 }
 
+/** Below this ground speed (kt) no trajectory line is drawn at all (standing still: the track is meaningless). */
+export const TRAJECTORY_MIN_SPEED_KTS = 5
+
+/**
+ * Should the on-map trajectory line (projected path ahead) be drawn for this fix? Not while taxiing: the GPS track is noisy
+ * there and a straight projection across the apron misleads. Altitude and speed both count:
+ *  - clearly in the air (GPS altitude and terrain known, AIRBORNE_AGL_FT or more above it): shown whatever the speed (from
+ *    TRAJECTORY_MIN_SPEED_KTS), so a slow approach or a wrongly high takeoff speed in the profile never removes it in flight;
+ *  - otherwise below the takeoff speed: never;
+ *  - from takeoff speed up to `airborneKts` (takeoff + 10): only when not provably on the ground (altitude and terrain known
+ *    and less than AIRBORNE_AGL_FT above it = hidden): a fast taxi, a gyro or helicopter with a low takeoff speed;
+ *  - `airborneKts` and above: shown (the takeoff roll, a low pass, short final).
+ * Unknown altitude or terrain: speed alone decides.
+ */
+export function showTrajectoryLine(
+  speedKts: number, thr: Pick<AutoFlyThresholds, 'takeoffKts' | 'airborneKts'>,
+  altFt?: number | null, groundFt?: number | null,
+): boolean {
+  if (!(speedKts >= TRAJECTORY_MIN_SPEED_KTS)) return false
+  const known = altFt != null && Number.isFinite(altFt) && groundFt != null && Number.isFinite(groundFt)
+  const agl = known ? altFt - groundFt : null
+  if (agl != null && agl >= AIRBORNE_AGL_FT) return true
+  if (speedKts < thr.takeoffKts) return false
+  if (speedKts >= thr.airborneKts) return true
+  return agl == null
+}
+
 export function stepAutoFly(
   prev: AutoFlyState,
   fix: AutoFlyFix,

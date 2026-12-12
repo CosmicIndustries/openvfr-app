@@ -6,6 +6,7 @@
 import {
   BASEMAP_TOGGLE_LAYERS, PYLON_IMAGE, aboveLevelStack, basemapAboveSourceId, basemapSourceId, basemapStack, stackBaseId, stackSlotId, type AnyLayer,
 } from '@open-vfr/shared/basemapStack'
+import { showTrajectoryLine, DEFAULT_AUTO_FLY_THRESHOLDS, type AutoFlyThresholds } from '@open-vfr/shared/autoFlyDetect'
 import { obstacleLabelExpression } from '@open-vfr/shared/obstacleHeights'
 import React, { useRef, useCallback, useMemo, useEffect, useState } from 'react'
 import { NOTAM_OBSTACLE_MIN_ZOOM } from '@open-vfr/shared/notamMapLayers'
@@ -273,8 +274,10 @@ export type AviationMapProps = {
   profileCursorStore?: ValueStore<ProfileCursor | null>
   /** 'time' = marks at 1/3/5 min ahead; 'nm' = marks at 1/3/5 NM ahead */
   trajectoryMode?: 'time' | 'nm'
-  /** Ground speed (kt) from which the trajectory line is drawn: the aircraft's takeoff speed, so nothing is projected while taxiing. */
-  trajectoryMinKts?: number
+  /** The aircraft's takeoff / airborne speeds: with the terrain under it they decide when the trajectory line is drawn (not while taxiing). */
+  trajectoryThresholds?: AutoFlyThresholds
+  /** Terrain elevation under the aircraft (ft), when known. */
+  terrainFt?: number | null
   onFeatureTap?:  (features: Feature[], lngLat: [number, number]) => void
   /** Long-press on the map (not on the route): the spot, and its screen
    *  point in map coordinates (for a bubble there). */
@@ -2309,7 +2312,8 @@ export const AviationMap = React.memo(function AviationMap({
   basemapMode   = 'vector' as const,
   trajectoryNm   = 5,
   trajectoryMode = 'time' as const,
-  trajectoryMinKts = 30,
+  trajectoryThresholds = DEFAULT_AUTO_FLY_THRESHOLDS,
+  terrainFt = null,
   pastTrack,
   pastTrackGeoJson,
   screenFocused = true,
@@ -3929,7 +3933,7 @@ export const AviationMap = React.memo(function AviationMap({
 
   // Trajectory: main line + 3 perpendicular tick marks (matches web)
   const trajectoryFC: FeatureCollection = useMemo(() => {
-    if (!ownship || ownship.speedKts < trajectoryMinKts) {
+    if (!ownship || !showTrajectoryLine(ownship.speedKts, trajectoryThresholds, ownship.noAlt ? null : ownship.altFt, terrainFt)) {
       return { type: 'FeatureCollection', features: [] }
     }
     const { lat, lng, speedKts, trackDeg } = ownship
@@ -3963,7 +3967,7 @@ export const AviationMap = React.memo(function AviationMap({
         ...ticks,
       ],
     }
-  }, [ownship, trajectoryNm, trajectoryMode, trajectoryMinKts])
+  }, [ownship, trajectoryNm, trajectoryMode, trajectoryThresholds, terrainFt])
 
   // Coarse own altitude for the terrain-colour reference (100 ft steps): the
   // memoized static layers must not see every position tick.

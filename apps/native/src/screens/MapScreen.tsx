@@ -2178,7 +2178,8 @@ function MapScreenForCountry() {
           onAutoZoomPausedChange={setAutoZoomPaused}
           trajectoryNm={settings.trajectoryNm}
           trajectoryMode={settings.trajectoryMode ?? 'time'}
-          trajectoryMinKts={flyThresholds.takeoffKts}
+          trajectoryThresholds={flyThresholds}
+          terrainFt={agl}
           followGps={followGps}
           onUserPan={handleUserPan}
           // A connected external simulator always shows its position (it was
