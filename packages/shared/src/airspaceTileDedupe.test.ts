@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { airspaceDedupeFilters } from './airspaceTileDedupe'
 
-const hidesFlagged = (...ccs: string[]) => ['!', ['any', ...ccs.map(d => ['==', ['get', `also_${d}`], 1])]]
+const hidesFlagged = (...ccs: string[]) => ['all', ...ccs.map(d => ['!=', ['get', `also_${d}`], 1])]
 
 describe('airspaceDedupeFilters', () => {
   it('one archive: nothing hidden (SE alone draws Bornholm from its own archive)', () => {

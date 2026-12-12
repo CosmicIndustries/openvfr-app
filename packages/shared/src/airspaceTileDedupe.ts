@@ -19,7 +19,8 @@ export function airspaceDedupeFilters(shown: readonly ShownAirspaceArchive[]): R
   const out: Record<string, unknown[]> = {}
   order.forEach((cc, i) => {
     const earlier = order.slice(0, i)
-    if (earlier.length > 0) out[cc] = ['!', ['any', ...earlier.map(d => ['==', ['get', `also_${d}`], 1])]]
+    // `all` of `!=` (the forms the other layer filters use), not `['!', ['any', ...]]`: MapLibre Native iOS throws on that one at style load.
+    if (earlier.length > 0) out[cc] = ['all', ...earlier.map(d => ['!=', ['get', `also_${d}`], 1])]
   })
   return out
 }
