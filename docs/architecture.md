@@ -226,6 +226,20 @@ countries to load (`packages/shared/src/countryScope.ts`):
   only where code needs features (ATC ring, details, declutter). Release build, Galaxy Tab A11 (8 GB), tour Lund ->
   Copenhagen -> Hamburg -> Salzburg -> Lund, total PSS: objects 1038 / 1175 / 1526 / 1966 / 1852 MB; files 813-848 /
   936-983 / 1240-1302 / 1615-1648 / 1651-1705 MB (two runs); Hermes heap only 44-72 MB, the rest is native map memory
+  **Where it goes with a 4-country route (per-mapping smaps, 2026-12-13, `apps/native/scripts/android-smaps.py`; a debuggable
+  build, because `heapprofd`, `showmap` and `malloc_debug` do not work on this device, but `run-as ... cat /proc/PID/smaps` does).**
+  Cold start, route ESME-EKCH-EDDH-LOWS, 110 s: ~690 MB with the planned profile hidden (no route: ~400 MB). Hermes heap
+  (`[anon:hades-segment]`) ~165 MB and the C allocator (`[anon:libc_malloc]`) ~400 MB. Switching one thing off at a time
+  (runtime flags, two cold starts each, run-to-run spread ~±40 MB): the JS-parsed point/area datasets of the route countries
+  account for ~270 MB in total (Hermes 165 -> 30 MB, allocator 400 -> 270 MB): obstacles + landmarks ~150 MB, aerodromes /
+  waypoints / navaids / runways ~100-180 MB, airspace ~25 MB. The planned vertical profile adds ~90 MB (4,660 native views
+  from `react-native-svg` against 784 without it). The native GeoJSON map sources make no consistent difference. A flight
+  (561 NM at 1200 kt) then adds ~250 MB allocator and ~70 MB Hermes on top (peak ~1.37 GB in the debuggable build).
+  Tried: reading obstacles / landmarks as a chunked stream and parsing only the cells along the route and around the
+  aircraft: the corridor of a 650 NM route keeps 35-39 % of Germany's features, it is rebuilt several times while the
+  position and route settle (each pass rescans every file, 10-33 s) and Hermes keeps the garbage, so the total moved by
+  only ~20 MB; not shipped. The way to the 150 MB is not parsing those two files into JS at all (alerts, profile and
+  declutter reading the display tiles or a compact index instead), not filtering them.
   (tile caches, indexes, GL). Heavy layers from tiles for every country (all four served countries' tiles available):
   585 / 731 / 1082 / 1380 / 1321 MB -- the start back at the single-country release's 584 MB; airspace from tiles too:
   541 / 684 / 1065 / 1329 / 1331 MB (measured with one archive of all countries; now per country). Basemap mounted by view (below): 947-964 / 1065-1080 / 1357-1386 / 1671-1674 / 1583-1624
