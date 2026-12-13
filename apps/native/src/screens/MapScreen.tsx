@@ -873,7 +873,7 @@ function MapScreenForCountry() {
     mountedSeenRef.current = r.lastSeen
     // This list also decides the basemap, relief and contour sources (mounted by view): capped by device memory, the
     // safety countries always in, the others nearest to the view first.
-    const mounted = capMapCountries(r.countries, safety, view, isLowMemoryDevice() ? 3 : 6)
+    const mounted = capMapCountries(r.countries, safety, view, isLowMemoryDevice() ? 2 : 6)
     setMountedCountries(prev => (prev.join(',') === mounted.join(',') ? prev : mounted))
   }, [scopePosLat, scopePosLng])
   // drops countries left a while ago even when the camera does not move

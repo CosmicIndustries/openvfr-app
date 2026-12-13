@@ -270,7 +270,7 @@ countries to load (`packages/shared/src/countryScope.ts`):
 Basemap on native, mounted by view: the style holds only the overview and one hidden placeholder layer per stack
 position (`basemapSlotLayers`, `slot:<base id>`); each country's stack is a `VectorSource` + layers mounted while the
 country is in the scope or near the view, every layer inserted below its slot (so any set of countries keeps the
-interleaved order, no style reload), capped by device memory (`capMapCountries`: 3 below 4 GB, else 6; the safety set
+interleaved order, no style reload), capped by device memory (`capMapCountries`: 2 below 4 GB, else 6; the safety set
 always in). With every served country in the style (the earlier design) each source kept its tile cache, the cost grew
 with every served country. Relief, contours and the water cover follow the same set. A country downloaded at Low or
 Medium also gets its remote archive above that level while online (`aboveLevelStack`, layers `<id>+hi`), so a small
