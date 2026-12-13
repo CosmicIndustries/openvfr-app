@@ -107,12 +107,14 @@ export function isSameCodeAsRunning(downloaded: Updates.UpdateInfo | undefined):
 
 /**
  * The running app update for a "Report a problem" email (the same text for
- * every user: version, channel, update id, runtime, ISO date). Null for the
- * code built into the app, without updates, or if anything about it is unreadable.
+ * every user: version, channel, update id, runtime, ISO date), then the map layers whose filter had to be cut back for iOS
+ * (utils/filterFixes.ts), also for the code built into the app. Null for the code built into the app or without updates when no
+ * filter was cut, or if anything about it is unreadable.
  */
 export function updateForReport(): string | null {
+  const cut = filterFixedLayers().length ? `filters cut: ${filterFixedLayers().join(',')}` : null
   try {
-    if (!Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.updateId || !Updates.createdAt) return null
+    if (!Updates.isEnabled || Updates.isEmbeddedLaunch || !Updates.updateId || !Updates.createdAt) return cut
     const version = (Updates.manifest as { extra?: { openvfr?: { version?: unknown } } } | undefined)?.extra?.openvfr?.version
     return [
       typeof version === 'string' ? version : null,
@@ -120,10 +122,10 @@ export function updateForReport(): string | null {
       Updates.updateId,
       `runtime ${(Updates.runtimeVersion ?? '?').slice(0, 10)}`,
       Updates.createdAt.toISOString(),
-      filterFixedLayers().length ? `filters cut: ${filterFixedLayers().join(',')}` : null,
+      cut,
     ].filter(Boolean).join(' \u00b7 ')
   } catch {
-    return null
+    return cut
   }
 }
 

@@ -96,7 +96,7 @@ function UserScoped({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  // After repeated crashes at start (utils/bootGuard.ts): no map, look for the update that fixes it. First, so nothing else runs.
+  // After repeated crashes at start (utils/bootGuard.ts): no map, look for the update that fixes it. (The hooks below still run, hook order; the screen replaces the whole app.)
   const [safeMode, setSafeMode] = React.useState(inSafeMode)
   // Checked on launch and on every return to the foreground: below the
   // server's minimum build, the blocking UpdateRequired page replaces the

@@ -12,18 +12,33 @@ import { theme } from '../styles/theme'
 
 type Phase = 'checking' | 'restarting' | 'none' | 'failed'
 
+const CHECK_TIMEOUT_MS = 30_000
+const DOWNLOAD_TIMEOUT_MS = 180_000
+
+/** The promise, or a rejection after `ms` (a stalled connection must not leave the screen "looking" for good). */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms)
+    p.then((v) => { clearTimeout(t); resolve(v) }, (e) => { clearTimeout(t); reject(e) })
+  })
+}
+
 export function SafeModeScreen({ onStartNormally }: { onStartNormally: () => void }) {
   const [phase, setPhase] = useState<Phase>(Updates.isEnabled ? 'checking' : 'none')
   const running = useRef(false)
+  // Set when the screen goes away ("Start normally"): the running app must not be restarted into an update by a check started here.
+  const gone = useRef(false)
 
   const check = useCallback(async () => {
     if (!Updates.isEnabled || running.current) return
     running.current = true
     setPhase('checking')
     try {
-      const c = await Updates.checkForUpdateAsync()
+      const c = await withTimeout(Updates.checkForUpdateAsync(), CHECK_TIMEOUT_MS)
+      if (gone.current) return
       if (c.isAvailable || c.isRollBackToEmbedded) {
-        await Updates.fetchUpdateAsync()
+        await withTimeout(Updates.fetchUpdateAsync(), DOWNLOAD_TIMEOUT_MS)
+        if (gone.current) return
         setPhase('restarting')
         await Updates.reloadAsync()
         return
@@ -31,13 +46,17 @@ export function SafeModeScreen({ onStartNormally }: { onStartNormally: () => voi
       setPhase('none')
     } catch (e) {
       console.warn('[safeMode] update check failed:', e)
-      setPhase('failed')
+      if (!gone.current) setPhase('failed')
     } finally {
       running.current = false
     }
   }, [])
 
-  useEffect(() => { void check() }, [check])
+  useEffect(() => {
+    gone.current = false
+    void check()
+    return () => { gone.current = true }
+  }, [check])
 
   const build = Application.nativeBuildVersion
   return (

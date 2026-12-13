@@ -8,7 +8,7 @@ import {
 } from '@open-vfr/shared/basemapStack'
 import { showTrajectoryLine, DEFAULT_AUTO_FLY_THRESHOLDS, type AutoFlyThresholds } from '@open-vfr/shared/autoFlyDetect'
 import { obstacleLabelExpression } from '@open-vfr/shared/obstacleHeights'
-import { reportMapStyleLoaded } from '../utils/bootGuard'
+import { reportMapMounting, reportMapStyleLoaded } from '../utils/bootGuard'
 import { Layer } from './SafeLayer'
 import React, { useRef, useCallback, useMemo, useEffect, useState } from 'react'
 import { NOTAM_OBSTACLE_MIN_ZOOM } from '@open-vfr/shared/notamMapLayers'
@@ -2680,6 +2680,8 @@ export const AviationMap = React.memo(function AviationMap({
   //     always succeeded). Camera position is preserved across the remount
   //     via camStateRef (below) instead of resetting to DEFAULT_CENTER.
   const [styleLoaded, setStyleLoaded] = useState(false)
+  // Crash-loop breaker: from here this start counts as unhealthy until the style has loaded and the app has stayed up (utils/bootGuard.ts).
+  useEffect(() => { reportMapMounting() }, [])
   const [mapRetryKey, setMapRetryKey] = useState(0)
   // Custom attribution dialog — MapLibre Native Android's own attribution
   // dialog (attribution={true}/showAttribution()) silently collapses

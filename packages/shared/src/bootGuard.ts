@@ -2,8 +2,8 @@
  * Crash-loop breaker (native app): the pure rules. apps/native/src/utils/bootGuard.ts keeps the record on the device.
  *
  * A native crash (an exception in the map library, say) kills the process before JS can react, and expo-updates only recovers from JS
- * errors. So every start is counted as "unhealthy" until the map has loaded and the app has stayed up for a moment (or was left
- * normally). The record belongs to one app update: a different update (or the bundle built into the binary) starts at zero, so a
+ * errors. So every start that mounts the map is counted as "unhealthy" until the map has loaded and the app has stayed up for a moment
+ * (or was left normally); starts that never mount it (login screen, headless relaunch) are not counted. The record belongs to one app update: a different update (or the bundle built into the binary) starts at zero, so a
  * fixed update gets its chance at once.
  */
 
@@ -13,7 +13,7 @@ export const SAFE_MODE_AFTER_UNHEALTHY_STARTS = 2
 export interface BootRecord {
   /** The app update (or 'embedded') the starts below belong to. */
   id: string
-  /** Starts of that update since the last healthy one, not counting the one running now. */
+  /** Starts of that update that mounted the map, since the last healthy one (`startBoot().found` does not count the one running now). */
   unhealthy: number
 }
 

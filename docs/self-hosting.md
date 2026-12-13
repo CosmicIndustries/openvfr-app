@@ -724,8 +724,9 @@ build; each binary only takes updates built for its exact native setup.
   once per update (`apps/native/src/components/AppUpdateGate.tsx`).
   A crash at start that expo-updates cannot recover from (a native exception
   in the map library, say) is caught by a crash-loop breaker: a start counts
-  as unhealthy until the map style has loaded and the app stayed up ten
-  seconds (or went to the background). After two unhealthy starts in a row
+  as unhealthy (only a start that mounts the map counts) until the map style
+  has loaded and the app stayed up ten seconds, or the app went to the
+  background. After two unhealthy starts in a row
   with the same update, the next start shows a screen without the map that
   fetches an update and restarts into it, with "Start normally" to try again
   (`apps/native/src/utils/bootGuard.ts`, `SafeModeScreen.tsx`; rules in
