@@ -235,6 +235,12 @@ countries to load (`packages/shared/src/countryScope.ts`):
   waypoints / navaids / runways ~100-180 MB, airspace ~25 MB. The planned vertical profile adds ~90 MB (4,660 native views
   from `react-native-svg` against 784 without it). The native GeoJSON map sources make no consistent difference. A flight
   (561 NM at 1200 kt) then adds ~250 MB allocator and ~70 MB Hermes on top (peak ~1.37 GB in the debuggable build).
+  Follow-up measurements (same route, debuggable build, total PSS): the idle app does not leak (823-866 MB over 22 min,
+  one reading 962; Hermes live bytes steady at 150-165 MB, ~1 GC per second); removing the per-feature `ObstructionPoint` copy
+  (`buildObstructionPoints`) saves only ~10-20 MB of Hermes; `am send-trim-memory` frees ~30 MB, so the allocator holds little
+  retained free memory. The decisive test: obstacles and landmarks cut to 10 NM around the route (4-7 % of the features, exact
+  distance; half-degree cells keep 35 %) and read through the normal path gave 701 / 707 MB at 110 / 300 s against 825 / 850
+  MB for the full files (Hermes 174 -> 84 MB, GC count halved). That is the target of a pre-indexed per-area store.
   Tried: reading obstacles / landmarks as a chunked stream and parsing only the cells along the route and around the
   aircraft: the corridor of a 650 NM route keeps 35-39 % of Germany's features, it is rebuilt several times while the
   position and route settle (each pass rescans every file, 10-33 s) and Hermes keeps the garbage, so the total moved by
