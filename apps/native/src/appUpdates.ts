@@ -30,6 +30,7 @@ import * as Application from 'expo-application'
 import { UPDATE_CHANNEL_HEADER, UPDATE_NO_CACHE_HEADERS, DEFAULT_UPDATE_CHANNEL } from '../updateChannels'
 import { STAGING_UPDATE_CHANNEL } from '../updateChannelNames'
 import type { AppEnvironmentId } from '@open-vfr/shared/appEnvironment'
+import { filterFixedLayers } from './utils/filterFixes'
 
 /** When this JS process started (module load, before the first render). */
 export const PROCESS_STARTED_AT = Date.now()
@@ -119,6 +120,7 @@ export function updateForReport(): string | null {
       Updates.updateId,
       `runtime ${(Updates.runtimeVersion ?? '?').slice(0, 10)}`,
       Updates.createdAt.toISOString(),
+      filterFixedLayers().length ? `filters cut: ${filterFixedLayers().join(',')}` : null,
     ].filter(Boolean).join(' \u00b7 ')
   } catch {
     return null
