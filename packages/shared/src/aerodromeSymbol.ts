@@ -252,6 +252,32 @@ export const AERODROME_ACTIVITY_LAYERS = [
   },
 ] as const
 
+/**
+ * The layer spec for a renderer whose icon images are the 56 px files at pixelRatio 1 (native), while the spec is written for
+ * web's 28 logical px (the same files at pixelRatio 2): icon-size halved and icon-offset doubled (offsets scale with the size),
+ * so the symbols look and sit the same on both. Without it the native symbols were twice as big and overlapped each other
+ * (parachute beside model ring) and the runway (windsock).
+ */
+export function forFullSizeImages<L extends { layout: Record<string, unknown> }>(layer: L): L {
+  const half = (v: unknown): unknown => {
+    if (typeof v === 'number') return v / 2
+    // ['interpolate', ['linear'], ['zoom'], z0, v0, z1, v1, ...]: the outputs are at the odd positions from index 4
+    if (Array.isArray(v) && v[0] === 'interpolate') return v.map((x, i) => (i >= 4 && i % 2 === 0 ? half(x) : x))
+    return v
+  }
+  const double = (v: unknown): unknown => {
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') return [v[0] * 2, v[1] * 2]
+    if (Array.isArray(v) && v[0] === 'literal') return ['literal', double(v[1])]
+    // ['case', cond, a, fallback]
+    if (Array.isArray(v) && v[0] === 'case') return v.map((x, i) => (i >= 2 ? double(x) : x))
+    return v
+  }
+  const layout = { ...layer.layout }
+  if ('icon-size' in layout) layout['icon-size'] = half(layout['icon-size'])
+  if ('icon-offset' in layout) layout['icon-offset'] = double(layout['icon-offset'])
+  return { ...layer, layout }
+}
+
 type Pos = [number, number]
 const isPos = (v: unknown): v is Pos => Array.isArray(v) && v.length >= 2 && typeof v[0] === 'number' && typeof v[1] === 'number'
 const parsePos = (v: unknown): Pos | null => {

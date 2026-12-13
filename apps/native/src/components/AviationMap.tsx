@@ -12,7 +12,7 @@ import { reportMapMounting, reportMapStyleLoaded } from '../utils/bootGuard'
 import { Layer } from './SafeLayer'
 import React, { useRef, useCallback, useMemo, useEffect, useState } from 'react'
 import { NOTAM_OBSTACLE_MIN_ZOOM } from '@open-vfr/shared/notamMapLayers'
-import { AERODROME_LETTER_LAYER, PARA_ZONE_SYMBOL_LAYER, AERODROME_ACTIVITY_LAYERS, AERODROME_ACTIVITY_SOURCE, aerodromeActivityPoints, MODEL_FLYING_IMAGE, PARACHUTING_IMAGE, OSM_HELIPAD_IMAGE, OSM_HELIPAD_LAYER, OSM_MODEL_FIELD_IMAGE, OSM_MODEL_FIELD_LAYER, OSM_STRIP_IMAGE, WINDSOCK_IMAGE, WINDSOCK_LAYER, aerodromeIconImage, aerodromeIconRotate } from '@open-vfr/shared/aerodromeSymbol'
+import { AERODROME_LETTER_LAYER, PARA_ZONE_SYMBOL_LAYER, AERODROME_ACTIVITY_LAYERS, AERODROME_ACTIVITY_SOURCE, aerodromeActivityPoints, MODEL_FLYING_IMAGE, PARACHUTING_IMAGE, OSM_HELIPAD_IMAGE, OSM_HELIPAD_LAYER, OSM_MODEL_FIELD_IMAGE, OSM_MODEL_FIELD_LAYER, OSM_STRIP_IMAGE, WINDSOCK_IMAGE, WINDSOCK_LAYER, forFullSizeImages, aerodromeIconImage, aerodromeIconRotate } from '@open-vfr/shared/aerodromeSymbol'
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Linking, useWindowDimensions, AppState } from 'react-native'
 import {
   Map,
@@ -78,7 +78,8 @@ import { OFFLINE_ASSETS, resolveUri, resolveFileUri, localMaxzoom, isStored } fr
 import { countryArchiveFile, countryDisplayTilesFile, getServedCountries, type CountryDisplayTiles, type CountryArchive } from '@open-vfr/shared/countryData'
 import { airspaceDedupeFilters } from '@open-vfr/shared/airspaceTileDedupe'
 import { useSafetyCountries } from '../hooks/useCountries'
-import { groundSourcesWanted } from '@open-vfr/shared/countryScope'
+import { groundSourcesWanted, countriesForPoint } from '@open-vfr/shared/countryScope'
+import { EUROPEAN_REGIONS } from '@open-vfr/shared/regions'
 
 import { buildTerrainColorExpr } from '@open-vfr/shared/terrainColor'
 import { useWindGrid } from '../hooks/useWindGrid'
@@ -1453,7 +1454,7 @@ const StaticMapLayers = React.memo(function StaticMapLayers({
       paint: { 'text-color': '#4a3f10', 'text-halo-color': '#fffce0', 'text-halo-width': 2 },
     },
     // OSM windsocks at the aerodromes (shared spec)
-    { ...WINDSOCK_LAYER, layout: { ...WINDSOCK_LAYER.layout, visibility: showRunways ? 'visible' : 'none' } },
+    { ...forFullSizeImages(WINDSOCK_LAYER), layout: { ...forFullSizeImages(WINDSOCK_LAYER).layout, visibility: showRunways ? 'visible' : 'none' } },
     // OSM helipads (shared spec), under the Aerodromes switch
     { ...OSM_HELIPAD_LAYER, layout: { ...OSM_HELIPAD_LAYER.layout, visibility: showAerodromes ? 'visible' : 'none' } },
     // OSM model flying fields (shared spec), under the Model flying areas switch
@@ -2051,7 +2052,7 @@ const StaticMapLayers = React.memo(function StaticMapLayers({
 
         {/* ── Parachuting / model flying symbols near the aerodromes (shared spec and points, same as web) ── */}
         <GeoJSONSource id={AERODROME_ACTIVITY_SOURCE} data={activityPoints as any} maxzoom={AVIATION_SOURCE_MAXZOOM}>
-          {AERODROME_ACTIVITY_LAYERS.map(l => (
+          {AERODROME_ACTIVITY_LAYERS.map(forFullSizeImages).map(l => (
             <Layer key={l.id} {...({ ...l, layout: { ...l.layout, visibility: showAerodromes ? 'visible' : 'none' } } as unknown as React.ComponentProps<typeof Layer>)} />
           ))}
         </GeoJSONSource>
@@ -3422,6 +3423,15 @@ export const AviationMap = React.memo(function AviationMap({
     // position at zoom 11 right after a log was fitted); the sim/live flight
     // modes still centre on the aircraft.
     if (!simJustActivated && !followGps && ((waypointsRef.current?.length ?? 0) >= 2 || (pastTrackRef.current?.length ?? 0) >= 2)) return
+    // A real position outside every served country (a holiday abroad) has no map data: grey everywhere. Show the home country
+    // instead (the home airfield was already flown to, see above); the position button still goes there on request. The
+    // simulator always wins: its position is wherever the sim puts it.
+    const served = getServedCountries()   // empty = not known yet (manifest): then centre on the position as before
+    if (!simJustActivated && !simActive && served.length > 0 && !countriesForPoint(gpsPosition.lat, gpsPosition.lng).some(cc => served.includes(cc))) {
+      const box = initialCenter ? undefined : EUROPEAN_REGIONS.find(r => r.code === homeCountry())?.bbox   // [s, w, n, e]
+      if (box) cameraRef.current?.fitBounds([box[1], box[0], box[3], box[2]], { padding: { top: 80, bottom: 140, left: 40, right: 40 }, duration: 800 })
+      return
+    }
     cameraRef.current?.flyTo({
       center:   [gpsPosition.lng, gpsPosition.lat],
       zoom:     11,
