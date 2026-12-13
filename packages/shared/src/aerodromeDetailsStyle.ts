@@ -248,12 +248,18 @@ export function layerFilter(l: DetailLayerSpec, focus: CircuitFocus | null, rele
   if (l.group === 'reportingPoints' && relevant) return ['all', l.filter, ['in', ['get', 'aerodrome'], ['literal', [...relevant]]]]
   // the direction marks of a loop flown both ways exist only for a chosen runway end, and only at that aerodrome
   if (l.id.startsWith('ad-circuit-dirmarks')) {      // startsWith: the native style splits it per aircraft group (`ad-circuit-dirmarks-glider` ...)
-    return focus ? ['all', l.filter, ['==', ['get', 'aerodrome'], focus.aerodrome], ['in', `|${focus.runway}|`, ['get', 'rwys']]] : ['all', l.filter, ['==', ['get', 'role'], 'hidden-until-a-runway-end-is-chosen']]      // always false, in expression form: a bare ['==', 0, 1] can make a native renderer read the whole filter as the old filter syntax
+    return focus ? ['all', l.filter, ['==', ['get', 'aerodrome'], focus.aerodrome], onEnd(focus.runway)] : ['all', l.filter, ['==', ['get', 'role'], 'hidden-until-a-runway-end-is-chosen']]      // always false, in expression form: a bare ['==', 0, 1] can make a native renderer read the whole filter as the old filter syntax
   }
   if (!focus || l.group !== 'circuits') return l.filter
   return ['all', l.filter, ['any', ['!=', ['get', 'aerodrome'], focus.aerodrome], ['!', ['has', 'rwys']],
-    ['in', `|${focus.runway}|`, ['get', 'rwys']]]]
+    onEnd(focus.runway)]]
 }
+
+/** A feature flown from runway end `end`: the flat flag buildDetailsMapData sets per end of `rwys` (`rw_12R: true`). A plain comparison,
+ *  not a substring test of `rwys` (`in` with a string haystack): the circuit focus did nothing on an Android device with that form. */
+const onEnd = (end: string): Expr => ['==', ['get', `rw_${end}`], true]
+const endFlags = (rwys: unknown): Record<string, true> =>
+  typeof rwys === 'string' ? Object.fromEntries(rwys.split('|').filter(Boolean).map(e => [`rw_${e}`, true as const])) : {}
 
 /**
  * The official runways a drawn runway corrects (a runway a person moved or resized in the review): the base runway lines to leave out ("ESMI|12/30") and the base end numbers
@@ -330,6 +336,7 @@ export function buildDetailsMapData(
       const area = named ? mapAreaLabel(f.properties, false) : ''
       return { ...f, properties: {
         ...f.properties,
+        ...endFlags(f.properties.rwys),
         ...(isBothWaysLoop(f as DetailFeature) ? { oneWay: false } : {}),      // flown the other way round from the other end: no one-way marks of its own
         label: area ? [area, f.properties.pending ? '(unreviewed)' : null].filter(Boolean).join('\n') : '',
         clabel: f.properties.kind === 'circuit_leg' || ROUTE_KINDS.has(f.properties.kind as DetailKind) ? circuitLabel(f.properties.name, f.properties.aircraft) : '',

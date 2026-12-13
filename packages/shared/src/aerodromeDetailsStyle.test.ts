@@ -18,7 +18,7 @@ describe('aerodromeDetailsStyle', () => {
   it('runway focus narrows only circuit layers', () => {
     const f = { aerodrome: 'ESMH', runway: '06' }
     const circuit = DETAIL_LAYERS.find(l => l.id === CIRCUIT_LAYER_IDS[0])!
-    expect(JSON.stringify(layerFilter(circuit, f))).toContain('|06|')
+    expect(JSON.stringify(layerFilter(circuit, f))).toContain('rw_06')
     const fill = DETAIL_LAYERS.find(l => l.id === 'ad-details-fill')!
     expect(layerFilter(fill, f)).toBe(fill.filter)
     expect(layerFilter(circuit, null)).toBe(circuit.filter)
