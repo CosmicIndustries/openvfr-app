@@ -13,7 +13,8 @@
 
 import { FUEL_TAGS, sellsAnyFuel } from '@open-vfr/shared/fuelTypes'
 import React from 'react'
-import { View, Text, TouchableOpacity, FlatList } from 'react-native'
+import { View, Text, FlatList } from 'react-native'
+import { TouchTap as TouchableOpacity } from './TouchTap'
 import Slider from '@react-native-community/slider'
 import { AppIcon } from './AppIcon'
 import { theme, useThemedStyles, type ScaledTheme } from '../styles/theme'
@@ -290,7 +291,8 @@ export function FindDestinationSheet({ center, homeIcao, aircraftProfile, onFlyT
           data={sorted}
           keyExtractor={a => a.icao}
           renderItem={renderRow}
-          // First tap on a row button must act, not just dismiss the keyboard.
+          // First tap on a row button must act, not just dismiss the keyboard (the buttons are TouchTap: the sheet hides the
+          // keyboard on touch-down and resizes under the finger, which cancels a normal touchable).
           keyboardShouldPersistTaps="handled"
           // Fixed height, not maxHeight: the sheet sizes itself to its content, so
           // a list that shrinks while the search narrows made the whole sheet
