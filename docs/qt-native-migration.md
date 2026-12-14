@@ -3,30 +3,12 @@
 ## Decision
 
 Replace the React/Vite web client and React Native client with a native Qt
-Quick/QML client over the existing OpenVFR service and data architecture.
-This is a client migration, not a rewrite of the data platform.
+Quick/QML client. Use Qt Location's OSM plugin for the base map and native
+Qt map items for OpenVFR aviation overlays. This is a client migration, not a
+rewrite of the data platform.
 
-The initial delivery target is Linux ARM64 on the ROCK 5B. The application
-architecture should remain suitable for later Android, iOS, Windows, and
-macOS builds where the required Qt and MapLibre dependencies are supported.
-
-## Renderer selection
-
-The native client pins MapLibre Native Qt commit
-`399311ee6389c32240cc8bcaae7ad751749de1bb` (upstream 4.0 development line).
-This is not a stable release; it is pinned by immutable commit so builds do not
-silently track upstream changes.
-
-The stable 3.0 Qt QML integration documents only the OpenGL backend and does
-not document the PMTiles protocol needed by the current OpenVFR style. The
-pinned 4.0 development line updates the MapLibre Native core and includes
-Vulkan/Metal/OpenGL backend support and PMTiles integration. This is why the
-migration target uses the pinned 4.0 code rather than the 3.0 release.
-
-On the ROCK 5B, build Vulkan first and test the Mali-G610/Panfrost path. Build
-the OpenGL configuration as a fallback. The application asks the compiled
-MapLibre Qt library which renderer it uses and selects the corresponding Qt
-Quick graphics API. Hardware support is not assumed until tested on-device.
+The initial delivery target is Linux ARM64 on the ROCK 5B. The architecture
+should remain suitable for later supported Qt platforms.
 
 ## Preserve
 
@@ -41,7 +23,7 @@ Quick graphics API. Hardware support is not assumed until tested on-device.
 
 - React web UI, React hooks, and browser-only state orchestration.
 - React Native UI and React Native-specific map integration.
-- MapLibre GL JS rendering with MapLibre Native for Qt.
+- MapLibre GL JS in the desktop/web client with Qt Location's native Map.
 - Browser service-worker and browser storage assumptions with native
   persistence, cache, network, and offline-download modules.
 
@@ -51,7 +33,7 @@ Quick graphics API. Hardware support is not assumed until tested on-device.
 
 | Module | Responsibility |
 | --- | --- |
-| Map | MapLibre Native view, style lifecycle, camera, source/layer registry |
+| Map | Qt Location OSM base map, camera, gestures, attribution and native overlays |
 | Data | Manifest loading, version checks, GeoJSON/vector/raster data access |
 | Aviation | Aerodromes, runways, navaids, airspace, obstacles, procedures |
 | Weather | METAR, TAF, radar, model grids, wind and route forecast |
@@ -70,40 +52,40 @@ PostgREST contract.
 
 ## Migration sequence
 
-### 0. Native renderer and toolchain gate
+### 0. Native map and toolchain gate
 
-- Build the pinned MapLibre Native Qt dependency for Linux ARM64.
-- Build both Vulkan and OpenGL configurations where the target toolchain allows.
-- Validate the actual Mali-G610/Panfrost renderer, not only software rendering.
-- Verify map pan/zoom, style load, attribution, network failure behavior and
-  sustained rendering.
-- Record Qt, Mesa, MapLibre Qt/core commit, compiler and device versions.
+- Build the Qt Location client on Linux ARM64.
+- Verify the OSM plugin loads, tile requests use the declared application
+  User-Agent, and attribution remains visible.
+- Test pan/zoom, tile cache behavior, network loss and restoration.
+- Record Qt, Mesa, compiler and device versions.
+- Confirm the native map uses the working ROCK 5B graphics path. No browser
+  WebGL or WebEngine fallback is part of this target.
 
-Exit gate: native map launches and renders on the ROCK 5B without WebEngine,
-Chromium, Firefox, or MapLibre GL JS.
+Exit gate: a native Qt map launches and renders on the ROCK 5B.
 
 ### 1. Data and map foundation
 
 - Port tile-manifest parsing and content/version validation.
-- Use native PMTiles support for the existing per-country basemap, landuse,
-  hillshade and contour archives.
-- Reproduce the OpenVFR style, source IDs, layer ordering and attribution.
-- Add authenticated tile-key injection without exposing credentials to QML.
-- Implement bounded fetch concurrency, Range handling, cache validation,
-  retry/backoff and structured diagnostics.
-- Add a native GeoJSON/source/layer registry with deterministic ordering.
+- Select an OSM-derived tile provider or self-hosted tile source whose terms
+  explicitly permit the required offline flight packages.
+- Implement native offline package indexing, bounded downloads, integrity
+  validation, retry/backoff and structured diagnostics.
+- Define stable map item/source IDs and z-order for aviation overlays.
+- Preserve OpenStreetMap attribution and the source-specific license notices.
 
-Exit gate: the native map renders the existing OpenVFR basemap and core
-aviation layers using the same data artifacts and version rules.
+Exit gate: the native map renders the chosen OSM-derived basemap online and
+from a compliant offline package.
 
 ### 2. Aviation map
 
 Port aerodromes, runways, navaids, reporting points, airspace, obstacles,
 terrain, labels, selection, tap/hover behavior, altitude filtering, and
-layer visibility. Preserve feature IDs and source attribution.
+layer visibility. Preserve feature IDs and source attribution. Use Qt Location
+map items / QQuickItem overlays and benchmark large feature collections.
 
-Exit gate: representative datasets render and can be inspected without
-browser dependencies.
+Exit gate: representative aviation datasets render and can be inspected
+without browser dependencies.
 
 ### 3. Planning and flight context
 
@@ -143,17 +125,15 @@ Only after parity and regression gates pass:
 
 ## Compatibility and risk controls
 
-- The selected MapLibre Qt 4.0 development commit is pinned. Do not change
-  that pin without updating the lock file, build instructions and validation.
-- Qt 6.5 or newer is required. The MapLibre Native core at the selected pin
-  requires CMake 3.25 or newer.
-- Vulkan is the first target backend on the ROCK 5B; OpenGL remains a fallback.
-  Do not claim Vulkan or hardware acceleration is active until verified from
-  the running native application.
-- PMTiles remains the authoritative archive format; do not convert the source
-  datasets into a duplicate raster/XYZ tile store just to avoid implementing
-  native integration.
-- No fallback to Qt WebEngine or MapLibre GL JS is part of the native target.
+- No Qt WebEngine, Chromium, Firefox, MapLibre GL JS, or MapLibre Native
+  dependency is part of the native base-map implementation.
+- Qt Location's OSM plugin uses native Qt map rendering. Its renderer still
+  depends on the platform's native graphics stack; validate it on the ROCK
+  5B rather than assuming browser WebGL and Qt graphics have identical
+  failure modes.
+- The public OSM standard tile service prohibits bulk downloading and offline
+  prefetch. Never use it for offline packages. Use a self-hosted OSM-derived
+  tile service or a provider whose terms explicitly permit offline use.
 - Keep old clients until feature parity. Do not delete migrations, routes,
   schemas, or data pipeline code as part of the UI migration.
 - Keep third-party licenses and data-source attribution visible and auditable.
@@ -162,13 +142,13 @@ Only after parity and regression gates pass:
 
 - [x] Separate `migration/qt-native-client` branch created from
       `feature/us-environment-first-pass`.
-- [x] Initial Qt Quick / MapLibre Native shell authored.
-- [x] MapLibre Native Qt 4.0 development dependency pinned by commit.
-- [x] Native dependency build script added (Vulkan first, OpenGL fallback).
-- [x] Native migration boundaries and phased acceptance gates documented.
-- [ ] Qt/QMapLibre toolchain installed and version verified on ROCK 5B.
-- [ ] Native application compiled.
-- [ ] Mali-G610/Panfrost Vulkan or OpenGL rendering validated.
-- [ ] Existing OpenVFR style and tile manifest ported.
+- [x] Native Qt Quick application shell authored.
+- [x] Base map changed to Qt Location OSM plugin.
+- [x] Browser and MapLibre Native dependencies removed from the starter app.
+- [x] Native migration boundaries and feature-parity gates documented.
+- [ ] Qt toolchain compiled and version verified on ROCK 5B.
+- [ ] OSM provider and graphics rendering validated on-device.
+- [ ] Compliant offline map provider selected and tested.
+- [ ] OpenVFR aviation layers and tile manifest ported.
 - [ ] Aviation and flight workflows ported.
 - [ ] React clients at feature parity and retired.
