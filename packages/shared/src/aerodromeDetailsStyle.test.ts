@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { replacedRunwayKeys, withoutRunways, DETAIL_LAYERS, staticColorLayers, layerFilter, buildDetailsMapData, circuitLabel, mapAreaLabel, belowText, CIRCUIT_LAYER_IDS, LABEL_ANCHORS, landmarkLabelFilter, landmarkNamesTakenByPoints } from './aerodromeDetailsStyle'
+import type { Feature } from 'geojson'
+import { replacedRunwayKeys, withoutRunways, DETAIL_LAYERS, staticColorLayers, layerFilter, focusWithCircuits, buildDetailsMapData, circuitLabel, mapAreaLabel, belowText, CIRCUIT_LAYER_IDS, LABEL_ANCHORS, landmarkLabelFilter, landmarkNamesTakenByPoints } from './aerodromeDetailsStyle'
 import { DETAIL_KIND_COLOR, CIRCUIT_GROUP_COLOR, parseAerodromeDetails, schematicCircuitFeatures, localAreaInfo } from './aerodromeDetails'
 
 describe('aerodromeDetailsStyle', () => {
@@ -285,5 +286,56 @@ describe('a runway the review added is drawn only by the runway layers', () => {
     expect(stops.length).toBeGreaterThanOrEqual(8)
     const ems = stops.filter((_, i) => i % 2 === 1).map(v => Math.abs((v as unknown[])[1] as number))
     expect([...ems].sort((a, b) => a - b)).toEqual(ems)       // never closer to the line as the runway widens
+  })
+})
+
+
+// A minimal evaluator for the filter subset the circuit layers use, so the test runs the REAL filters over the REAL built features.
+type Ex = unknown
+function evalFilter(e: Ex, f: Feature): unknown {
+  const props = (f.properties ?? {}) as Record<string, unknown>
+  if (!Array.isArray(e)) return e
+  const [op, ...a] = e as [string, ...Ex[]]
+  const v = (x: Ex) => evalFilter(x, f)
+  switch (op) {
+    case 'all': return a.every(x => v(x))
+    case 'any': return a.some(x => v(x))
+    case '!': return !v(a[0])
+    case '==': return v(a[0]) === v(a[1])
+    case '!=': return v(a[0]) !== v(a[1])
+    case 'get': return props[a[0] as string] ?? null
+    case 'has': return (a[0] as string) in props
+    case 'literal': return a[0]
+    case 'geometry-type': return f.geometry.type
+    case 'in': { const h = v(a[1]); return Array.isArray(h) ? h.includes(v(a[0])) : typeof h === 'string' ? h.includes(String(v(a[0]))) : false }
+    case 'match': { const x = v(a[0]); for (let i = 1; i + 1 < a.length; i += 2) { const k = a[i]; if (Array.isArray(k) ? k.includes(x) : k === x) return v(a[i + 1]) } return v(a[a.length - 1]) }
+    default: throw new Error(`filter operator not covered by the test evaluator: ${op}`)
+  }
+}
+
+describe('runway focus on a pattern drawn per runway number (ESME: legs named "Final 12", "RH base 30", an untagged "Downwind")', () => {
+  const leg = (name: string, rwys?: string) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[13, 55], [13.01, 55.01]] },
+    properties: { icao: 'ESME', kind: 'circuit_leg', name, ...(rwys ? { rwys } : {}) } })
+  const data = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [
+    leg('Final 12', '|12L|12R|'), leg('Base 12', '|12L|12R|'), leg('Final 30', '|30L|30R|'), leg('RH base 30', '|30L|30R|'), leg('Downwind'),
+  ] })!.features, []) as { features: Feature[] }
+  const lines = DETAIL_LAYERS.filter(l => l.id.startsWith('ad-circuit-line'))      // one layer per aircraft group
+  const shownNames = (focus: { aerodrome: string; runway: string } | null) => {
+    const eff = focusWithCircuits(data, focus)
+    return data.features.filter(f => lines.some(l => evalFilter(layerFilter(l, eff), f) === true)).map(f => (f.properties as { name: string }).name)
+  }
+
+  it('an end with legs shows its own and the untagged ones, not the other runway', () => {
+    expect(shownNames({ aerodrome: 'ESME', runway: '30L' }).sort()).toEqual(['Downwind', 'Final 30', 'RH base 30'])
+    expect(shownNames({ aerodrome: 'ESME', runway: '12R' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12'])
+  })
+
+  it('an end the aerodrome draws no circuit for (06/24) keeps every leg, not just the downwind', () => {
+    expect(shownNames({ aerodrome: 'ESME', runway: '24' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12', 'Final 30', 'RH base 30'])
+    expect(shownNames(null).length).toBe(5)
+  })
+
+  it('another aerodrome\'s focus is untouched by this one', () => {
+    expect(focusWithCircuits(data, { aerodrome: 'ESXX', runway: '30L' })).toBeNull()      // no leg of its own there: unfocused
   })
 })

@@ -6,9 +6,9 @@
  * "Traffic circuits" switch and the runway end tapped in the aerodrome popup; orbits follow "Holding points".
  * Added with the runtime API only, below the airspace layers.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type * as maplibregl from 'maplibre-gl'
-import { DETAIL_LAYERS, isDrawnClubPoint, landmarkLabelFilter, landmarkNamesTakenByPoints, layerFilter, replacedRunwayKeys, withoutRunways, type CircuitFocus } from '@open-vfr/shared/aerodromeDetailsStyle'
+import { DETAIL_LAYERS, isDrawnClubPoint, landmarkLabelFilter, landmarkNamesTakenByPoints, layerFilter, focusWithCircuits, replacedRunwayKeys, withoutRunways, type CircuitFocus } from '@open-vfr/shared/aerodromeDetailsStyle'
 import { useAerodromeDetailsLayer, useCircuitFocus, useRelevantAerodromes } from '../utils/aerodromeDetails'
 import { OVERLAY_BELOW_LAYERS } from '../styles/map-style'
 import { idsWithClones } from '../utils/pointTiles'
@@ -33,7 +33,8 @@ function apply(map: maplibregl.Map, visible: { circuits: boolean; holdings: bool
 export default function AerodromeDetailsLayer({ map, circuitsVisible, holdingsVisible, reportingPointsVisible }:
   { map: maplibregl.Map | null; circuitsVisible: boolean; holdingsVisible: boolean; reportingPointsVisible: boolean }) {
   const fc = useAerodromeDetailsLayer(!!map)
-  const focus = useCircuitFocus()
+  const chosen = useCircuitFocus()
+  const focus = useMemo(() => focusWithCircuits(fc, chosen), [fc, chosen])      // an end the aerodrome draws no circuit for keeps them all
   const relevant = useRelevantAerodromes()
 
   const shown = useRef<GeoJSON.FeatureCollection | null>(null)     // what the source holds now (reporting points possibly moved clear of other symbols)

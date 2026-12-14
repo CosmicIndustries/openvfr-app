@@ -255,6 +255,21 @@ export function layerFilter(l: DetailLayerSpec, focus: CircuitFocus | null, rele
     onEnd(focus.runway)]]
 }
 
+/**
+ * The runway focus the map should apply: the chosen end, unless the aerodrome draws no circuit leg for it. Choosing an end that has no leg of its
+ * own (ESME's 06/24: the drawn pattern is for 12 and 30) would otherwise hide every tagged leg and leave only the untagged ones (the downwind).
+ * Then the circuits stay as they are, and the card still says which end is chosen.
+ */
+export function focusWithCircuits(fc: { features: readonly Feature[] } | null | undefined, focus: CircuitFocus | null): CircuitFocus | null {
+  if (!focus || !fc) return focus
+  const flag = `rw_${focus.runway}`
+  const has = fc.features.some(f => {
+    const p = (f.properties ?? {}) as Record<string, unknown>
+    return p['aerodrome'] === focus.aerodrome && p['kind'] === 'circuit_leg' && p[flag] === true && p['role'] !== 'hidden-until-a-runway-end-is-chosen'
+  })
+  return has ? focus : null
+}
+
 /** A feature flown from runway end `end`: the flat flag buildDetailsMapData sets per end of `rwys` (`rw_12R: true`). A plain comparison,
  *  not a substring test of `rwys` (`in` with a string haystack): the circuit focus did nothing on an Android device with that form. */
 const onEnd = (end: string): Expr => ['==', ['get', `rw_${end}`], true]

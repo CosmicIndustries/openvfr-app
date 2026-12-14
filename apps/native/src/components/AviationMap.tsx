@@ -90,7 +90,7 @@ import { ChartOverlayLayer } from './ChartOverlay'
 import { overlayGeometry } from '@open-vfr/shared/chartsIndex'
 import { cornersBounds } from '@open-vfr/shared/chartDocument'
 import { getChartUiState, useChartFitToken } from '../utils/charts'
-import { buildDetailsMapData, staticColorLayers, layerFilter, isDrawnClubPoint, LABEL_ANCHORS, landmarkLabelFilter, landmarkNamesTakenByPoints, replacedRunwayKeys, withoutRunways } from '@open-vfr/shared/aerodromeDetailsStyle'
+import { buildDetailsMapData, staticColorLayers, layerFilter, focusWithCircuits, isDrawnClubPoint, LABEL_ANCHORS, landmarkLabelFilter, landmarkNamesTakenByPoints, replacedRunwayKeys, withoutRunways } from '@open-vfr/shared/aerodromeDetailsStyle'
 import { getCircuitFocus, setCircuitFocus, useCircuitFocus } from '../utils/circuitFocus'
 import { useRelevantAerodromes } from '../utils/relevantAerodrome'
 import { setCameraView, useCameraView } from '../utils/cameraView'
@@ -1312,7 +1312,8 @@ const AerodromeDetailsLayers = React.memo(function AerodromeDetailsLayers({ data
   { data: GeoJSON.FeatureCollection; showCircuits: boolean; showHoldings: boolean; showWaypoints: boolean
     landmarks?: GeoJSON.FeatureCollection | null; obstacles?: GeoJSON.FeatureCollection | null; showLandmarks: boolean; showObstacles: boolean
     waypoints?: GeoJSON.FeatureCollection | null }) {
-  const focus = useCircuitFocus()
+  const chosen = useCircuitFocus()
+  const focus = React.useMemo(() => focusWithCircuits(data as { features: readonly Feature[] }, chosen), [data, chosen])      // an end the aerodrome draws no circuit for keeps them all
   const relevant = useRelevantAerodromes()
   const cam = useCameraView()
   const { width, height } = useWindowDimensions()
