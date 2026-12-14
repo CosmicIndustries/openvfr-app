@@ -1,11 +1,8 @@
-#include "OsmMapItem.h"
-
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
 #include <QLoggingCategory>
 #include <QUrl>
-#include <QtQml>
 
 int main(int argc, char *argv[])
 {
@@ -18,8 +15,6 @@ int main(int argc, char *argv[])
         QStringLiteral("qt.network.*.debug=false\n"
                        "qt.positioning.*.debug=false")
     );
-
-    qmlRegisterType<OsmMapItem>("Cosmic.OpenVFR.Native", 1, 0, "OsmMap");
 
     QQmlApplicationEngine engine;
     QObject::connect(
