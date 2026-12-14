@@ -2,8 +2,7 @@ import QtQuick 6.4
 import QtQuick.Controls 6.4
 import QtQuick.Layouts 6.4
 import QtQuick.Window 6.4
-import QtLocation 6.4
-import QtPositioning 6.4
+import Cosmic.OpenVFR.Native 1.0
 
 ApplicationWindow {
     id: window
@@ -21,28 +20,6 @@ ApplicationWindow {
     property color foreground: "#e8eef5"
     property color muted: "#91a0b1"
     property color accent: "#66d9c1"
-
-    Plugin {
-        id: osmPlugin
-        name: "osm"
-
-        PluginParameter {
-            name: "osm.useragent"
-            value: openVfrMapUserAgent
-        }
-
-        // Honour server cache headers; this is a cache limit, not a tile
-        // prefetch/download request.
-        PluginParameter {
-            name: "osm.mapping.cache.disk.size"
-            value: 536870912
-        }
-
-        PluginParameter {
-            name: "osm.mapping.cache.memory.size"
-            value: 33554432
-        }
-    }
 
     header: ToolBar {
         contentHeight: 54
@@ -81,7 +58,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             Label {
-                text: "QT QUICK  ·  QT LOCATION / OSM"
+                text: "QT QUICK  ·  OSM RASTER TILES"
                 color: window.accent
                 font.pixelSize: 10
                 font.letterSpacing: 1.0
@@ -121,7 +98,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "Qt Location renders the OpenStreetMap base map natively. OpenVFR aviation data will be drawn as separate native map layers from its existing datasets and services."
+                    text: "OpenStreetMap raster tiles are drawn directly by a Qt Quick map item. OpenVFR aviation data will be added as separate native layers."
                     color: window.muted
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
@@ -142,7 +119,9 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: map.errorString.length > 0 ? map.errorString : (map.mapReady ? "OSM map ready" : "Loading map tiles…")
+                    text: map.errorString.length > 0
+                          ? map.errorString
+                          : (map.mapReady ? "OSM map ready" : "Loading visible map tiles…")
                     color: map.errorString.length > 0 ? "#fca5a5" : window.accent
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap
@@ -150,7 +129,16 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "Map source: OpenStreetMap"
+                    text: "Center: " + map.centerLatitude.toFixed(4)
+                          + ", " + map.centerLongitude.toFixed(4)
+                    color: window.muted
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                Label {
+                    text: "Zoom: " + map.zoomLevel.toFixed(1)
                     color: window.muted
                     font.pixelSize: 11
                 }
@@ -169,30 +157,20 @@ ApplicationWindow {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: "#0d1720"
+            color: "#d9e2e8"
             clip: true
 
-            Map {
+            OsmMap {
                 id: map
                 anchors.fill: parent
-                plugin: osmPlugin
-                center: QtPositioning.coordinate(31.15, -81.49)
-                zoomLevel: 9
-                copyrightsVisible: true
-
-                property geoCoordinate startCentroid
+                centerLatitude: 31.15
+                centerLongitude: -81.49
+                zoomLevel: 9.0
 
                 PinchHandler {
                     id: pinch
                     target: null
-                    onActiveChanged: if (active) {
-                        map.startCentroid = map.toCoordinate(pinch.centroid.position, false)
-                    }
-                    onScaleChanged: (delta) => {
-                        map.zoomLevel = Math.max(map.minimumZoomLevel,
-                            Math.min(map.maximumZoomLevel, map.zoomLevel + Math.log2(delta)))
-                        map.alignCoordinateToPoint(map.startCentroid, pinch.centroid.position)
-                    }
+                    onScaleChanged: (delta) => map.zoomBy(Math.log2(delta))
                     grabPermissions: PointerHandler.TakeOverForbidden
                 }
 
@@ -201,8 +179,10 @@ ApplicationWindow {
                     acceptedDevices: Qt.platform.pluginName === "cocoa" || Qt.platform.pluginName === "wayland"
                                      ? PointerDevice.Mouse | PointerDevice.TouchPad
                                      : PointerDevice.Mouse
-                    rotationScale: 1 / 120
-                    property: "zoomLevel"
+                    onWheel: (event) => {
+                        if (event.angleDelta.y !== 0)
+                            map.zoomBy(event.angleDelta.y / 120)
+                    }
                 }
 
                 DragHandler {
@@ -232,6 +212,26 @@ ApplicationWindow {
                 }
             }
 
+            Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 14
+                radius: 4
+                color: "#dd18212c"
+                border.color: "#405063"
+                width: attribution.implicitWidth + 18
+                height: attribution.implicitHeight + 12
+
+                Text {
+                    id: attribution
+                    anchors.centerIn: parent
+                    text: '<a href="https://www.openstreetmap.org/copyright" style="color:#e8eef5">© OpenStreetMap contributors</a>'
+                    textFormat: Text.RichText
+                    font.pixelSize: 11
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                }
+            }
+
             Column {
                 anchors.right: parent.right
                 anchors.top: parent.top
@@ -242,14 +242,14 @@ ApplicationWindow {
                     text: "+"
                     width: 42
                     height: 42
-                    onClicked: map.zoomLevel = Math.min(map.maximumZoomLevel, map.zoomLevel + 1)
+                    onClicked: map.zoomBy(1)
                 }
 
                 Button {
                     text: "−"
                     width: 42
                     height: 42
-                    onClicked: map.zoomLevel = Math.max(map.minimumZoomLevel, map.zoomLevel - 1)
+                    onClicked: map.zoomBy(-1)
                 }
             }
         }
