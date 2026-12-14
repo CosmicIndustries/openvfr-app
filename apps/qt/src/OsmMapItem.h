@@ -6,6 +6,7 @@
 #include <QQuickPaintedItem>
 #include <QSet>
 #include <QString>
+#include <QtQml/qqmlregistration.h>
 
 class QImage;
 class QNetworkDiskCache;
@@ -14,6 +15,7 @@ class QPainter;
 class OsmMapItem final : public QQuickPaintedItem
 {
     Q_OBJECT
+    QML_NAMED_ELEMENT(OsmMap)
     Q_PROPERTY(double centerLatitude READ centerLatitude WRITE setCenterLatitude NOTIFY viewChanged)
     Q_PROPERTY(double centerLongitude READ centerLongitude WRITE setCenterLongitude NOTIFY viewChanged)
     Q_PROPERTY(double zoomLevel READ zoomLevel WRITE setZoomLevel NOTIFY viewChanged)
