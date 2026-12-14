@@ -5,8 +5,6 @@ import QtQuick.Window 6.5
 import QtLocation 6.5
 import QtPositioning 6.5
 
-import MapLibre.Location 4.0
-
 ApplicationWindow {
     id: window
 
@@ -20,18 +18,29 @@ ApplicationWindow {
     color: "#10151d"
 
     property color surface: "#18212c"
-    property color surfaceRaised: "#202c39"
     property color foreground: "#e8eef5"
     property color muted: "#91a0b1"
     property color accent: "#66d9c1"
 
     Plugin {
-        id: mapPlugin
-        name: "maplibre"
+        id: osmPlugin
+        name: "osm"
 
         PluginParameter {
-            name: "maplibre.map.styles"
-            value: openVfrMapStyleUrl
+            name: "osm.useragent"
+            value: openVfrMapUserAgent
+        }
+
+        // Honour server cache headers; this is a cache limit, not a tile
+        // prefetch/download request.
+        PluginParameter {
+            name: "osm.mapping.cache.disk.size"
+            value: 536870912
+        }
+
+        PluginParameter {
+            name: "osm.mapping.cache.memory.size"
+            value: 33554432
         }
     }
 
@@ -72,7 +81,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             Label {
-                text: "QT QUICK  ·  MAPLIBRE NATIVE 4.x"
+                text: "QT QUICK  ·  QT LOCATION / OSM"
                 color: window.accent
                 font.pixelSize: 10
                 font.letterSpacing: 1.0
@@ -104,7 +113,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "Native client foundation"
+                    text: "Native OSM map foundation"
                     color: window.foreground
                     font.pixelSize: 18
                     wrapMode: Text.WordWrap
@@ -112,11 +121,10 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "This is the Qt renderer validation build. Aviation layers, route editing, weather, NOTAMs, traffic and account sync will be ported into native modules while the existing API and database remain in place."
+                    text: "Qt Location renders the OpenStreetMap base map natively. OpenVFR aviation data will be drawn as separate native map layers from its existing datasets and services."
                     color: window.muted
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
-                    lineHeight: 1.25
                     Layout.fillWidth: true
                 }
 
@@ -134,23 +142,17 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "MapLibre Native Qt 4.x (pinned dev build)"
-                    color: window.accent
+                    text: map.errorString.length > 0 ? map.errorString : (mapReady ? "OSM map ready" : "Loading map tiles…")
+                    color: map.errorString.length > 0 ? "#fca5a5" : window.accent
                     font.pixelSize: 13
-                }
-
-                Label {
-                    text: "Style URL"
-                    color: window.muted
-                    font.pixelSize: 10
-                }
-
-                Label {
-                    text: openVfrMapStyleUrl
-                    color: window.foreground
-                    font.pixelSize: 10
-                    wrapMode: Text.WrapAnywhere
+                    wrapMode: Text.WordWrap
                     Layout.fillWidth: true
+                }
+
+                Label {
+                    text: "Map source: OpenStreetMap"
+                    color: window.muted
+                    font.pixelSize: 11
                 }
 
                 Item { Layout.fillHeight: true }
@@ -170,12 +172,16 @@ ApplicationWindow {
             color: "#0d1720"
             clip: true
 
-            MapView {
-                id: mapView
+            property bool mapReady: map.mapReady
+
+            Map {
+                id: map
                 anchors.fill: parent
-                map.plugin: mapPlugin
-                map.center: QtPositioning.coordinate(31.15, -81.49)
-                map.zoomLevel: 7
+                plugin: osmPlugin
+                center: QtPositioning.coordinate(31.15, -81.49)
+                zoomLevel: 9
+                copyrightsVisible: true
+                gesture.enabled: true
             }
 
             Rectangle {
@@ -208,14 +214,14 @@ ApplicationWindow {
                     text: "+"
                     width: 42
                     height: 42
-                    onClicked: mapView.map.zoomLevel = Math.min(20, mapView.map.zoomLevel + 1)
+                    onClicked: map.zoomLevel = Math.min(map.maximumZoomLevel, map.zoomLevel + 1)
                 }
 
                 Button {
                     text: "−"
                     width: 42
                     height: 42
-                    onClicked: mapView.map.zoomLevel = Math.max(1, mapView.map.zoomLevel - 1)
+                    onClicked: map.zoomLevel = Math.max(map.minimumZoomLevel, map.zoomLevel - 1)
                 }
             }
         }
