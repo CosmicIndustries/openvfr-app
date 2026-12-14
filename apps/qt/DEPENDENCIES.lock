@@ -1,9 +1,0 @@
-# Native Qt rendering dependency lock
-# Pin is immutable; do not replace with a floating main/master ref.
-maplibre-native-qt:
-  repository: https://github.com/maplibre/maplibre-native-qt.git
-  commit: 399311ee6389c32240cc8bcaae7ad751749de1bb
-  core-submodule: 702ebc6114ad864d86f86dd23b469183014fd548
-  upstream-version: 4.0.0 (unreleased development snapshot)
-  renderer-options: Vulkan first; OpenGL fallback
-  pmtiles: enabled
