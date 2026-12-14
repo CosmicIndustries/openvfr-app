@@ -211,15 +211,15 @@ void OsmMapItem::requestTile(const QString &key, int zoom, int x, int y)
             const QByteArray payload = reply->readAll();
             if (image.loadFromData(payload) && !image.isNull()) {
                 const int costKiB = qMax(1, static_cast<int>((image.sizeInBytes() + 1023) / 1024));
-                m_tiles.insert(key, new QImage(std::move(image)), costKiB);
 
                 // Keep the decoded in-memory copy no longer than the server's
                 // HTTP expiry. If the response has no readable expiry, use
                 // the OSM policy's seven-day minimum cache fallback.
-                const QDateTime expiry = m_diskCache->metaData(reply->url()).expirationDate();
-                m_memoryExpiry.insert(
-                    key,
-                    expiry.isValid() ? expiry : QDateTime::currentDateTimeUtc().addDays(7));
+                const QDateTime serverExpiry = m_diskCache->metaData(reply->url()).expirationDate();
+                const QDateTime expiry = serverExpiry.isValid()
+                    ? serverExpiry
+                    : QDateTime::currentDateTimeUtc().addDays(7);
+                m_tiles.insert(key, new CachedTile{std::move(image), expiry}, costKiB);
                 m_failedUntil.remove(key);
                 if (!m_mapReady) {
                     m_mapReady = true;
@@ -276,15 +276,12 @@ void OsmMapItem::paint(QPainter *painter)
                                 tileDrawSize,
                                 tileDrawSize);
 
-            QImage *tile = m_tiles.object(key);
-            const QDateTime expiry = m_memoryExpiry.value(key);
-            if (tile && expiry.isValid() && expiry > QDateTime::currentDateTimeUtc()) {
-                painter->drawImage(target, *tile);
+            CachedTile *tile = m_tiles.object(key);
+            if (tile && tile->expiresAt > QDateTime::currentDateTimeUtc()) {
+                painter->drawImage(target, tile->image);
             } else {
-                if (tile) {
+                if (tile)
                     m_tiles.remove(key);
-                    m_memoryExpiry.remove(key);
-                }
                 scheduleTileRequest(key, tileZoom, x, tileY);
             }
         }
