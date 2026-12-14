@@ -5,7 +5,7 @@ import QtQuick.Window 6.5
 import QtLocation 6.5
 import QtPositioning 6.5
 
-import MapLibre 3.0
+import MapLibre.Location 4.0
 
 ApplicationWindow {
     id: window
@@ -72,7 +72,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             Label {
-                text: "QT QUICK  ·  MAPLIBRE NATIVE"
+                text: "QT QUICK  ·  MAPLIBRE NATIVE 4.x"
                 color: window.accent
                 font.pixelSize: 10
                 font.letterSpacing: 1.0
@@ -134,7 +134,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "MapLibre Native · Qt 3.x"
+                    text: "MapLibre Native Qt 4.x (pinned dev build)"
                     color: window.accent
                     font.pixelSize: 13
                 }
