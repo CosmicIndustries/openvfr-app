@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QCache>
+#include <QDateTime>
 #include <QHash>
 #include <QNetworkAccessManager>
 #include <QMutex>
@@ -54,6 +55,7 @@ private:
     QNetworkAccessManager m_network;
     QNetworkDiskCache *m_diskCache = nullptr;
     QCache<QString, QImage> m_tiles;
+    QHash<QString, QDateTime> m_memoryExpiry;
     QSet<QString> m_inFlight;
     QMutex m_scheduledMutex;
     QSet<QString> m_scheduled;
