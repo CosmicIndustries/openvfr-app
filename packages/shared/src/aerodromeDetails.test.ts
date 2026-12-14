@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parseAerodromeDetails, localInfo, formatCircuit, formatLimits, circuitTurnArrow, schematicCircuitFeatures, hasLocalInfo, holdingOrbit,
+  parseAerodromeDetails, localInfo, formatCircuit, formatLimits, circuitTurnArrow, schematicCircuitFeatures, drawnRunwayNumbers, hasLocalInfo, holdingOrbit,
   holdingOrbitFeatures, ORBIT_RADIUS_NM, localAreaInfo, RULE_GROUP_IDS, RULE_GROUP_LABEL,
   TURN_STRAIGHT_NM, TURN_RADIUS_NM, endsOfDesignator, runwayEndsOf, circuitEndGroups, circuitNotes, heightRefLabel, circuitEndHands, directionFeatures, unstatedCircuitEnds, unstatedCircuitNote, type DetailFeature,
 } from './aerodromeDetails'
@@ -105,6 +105,18 @@ describe('circuitTurnArrow', () => {
     expect(formatCircuit(C('17', 'right', 'heavy'))).toBe('RWY 17 · right-hand · aircraft over 5700 kg MTOM')
     // aerodromes whose circuit is drawn in the details file get no arrows
     expect(schematicCircuitFeatures([ad('ESXX', [C('12', 'left')])], new Set(['ESXX']))).toEqual([])
+  })
+
+  it('draws the standard arrow for an end the drawn legs do not cover (ESME: legs for 12 and 30, the card also says 24 right-hand)', () => {
+    const rw = [...(RWYS as unknown[]), { designator: '06/24', thresholds: [{ designator: '06', lat: 55.845, lon: 13.323 }, { designator: '24', lat: 55.8475, lon: 13.3335 }] }]
+    const esme = { type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [13.33, 55.85] },
+      properties: { icao: 'ESME', runways: rw, circuits: [C('12', 'left'), C('30', 'right'), C('24', 'right')] } }
+    const leg = (rwys?: string) => ({ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: [[13, 55], [13.01, 55.01]] },
+      properties: { aerodrome: 'ESME', kind: 'circuit_leg' as const, name: 'Final', ...(rwys ? { rwys } : {}) } }) as unknown as Parameters<typeof drawnRunwayNumbers>[0][number]
+    const names = (d: ReturnType<typeof drawnRunwayNumbers>) => schematicCircuitFeatures([esme], d).filter(f => f.properties.role === 'label').map(f => f.properties.name)
+    expect(names(drawnRunwayNumbers([leg('|12L|12R|'), leg('|30L|30R|'), leg()]))).toEqual(['RWY 24 RH'])      // 12 and 30 are drawn; the untagged leg covers nothing
+    expect(names(drawnRunwayNumbers([leg()]))).toEqual([])                                                      // legs with no tag at all: the drawing covers everything, as before
+    expect(names(drawnRunwayNumbers([])).sort()).toEqual(['RWY 12 LH', 'RWY 24 RH', 'RWY 30 RH'])           // nothing drawn: every stated end
   })
 })
 

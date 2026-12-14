@@ -657,6 +657,22 @@ const SIDE = { left: 'LH', right: 'RH' } as const
 const GROUP_LABEL: Record<string, string> = { glider: 'gliders', ultralight: 'ultralights', gyro: 'gyros', helicopter: 'helicopters' }
 
 /**
+ * Per aerodrome, the runway numbers ("12", "30") its drawn circuit legs are tagged for (`rwys`). An aerodrome whose drawn legs carry no tag at all maps to an
+ * EMPTY set (the drawing covers everything: no turn arrows, as before); an aerodrome without drawn legs is not in the map.
+ */
+export function drawnRunwayNumbers(details: readonly DetailFeature[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>()
+  for (const f of details) {
+    const p = f.properties
+    if (p.kind !== 'circuit_leg' || p.schematic || f.geometry.type !== 'LineString') continue
+    const set = out.get(p.aerodrome) ?? new Set<string>()
+    out.set(p.aerodrome, set)
+    for (const m of (p.rwys ?? '').matchAll(/\|(\d{2})[LRC]?(?=\|)/g)) set.add(m[1]!)
+  }
+  return out
+}
+
+/**
  * Turn arrows for aerodromes that state a circuit direction but have no circuit drawn in the details file.
  * `aerodromes` are the country's aerodrome features; `drawn` the aerodromes that already have circuit legs.
  * One arrow per runway end and direction ("RWY 06 RH"); aircraft categories that share it are merged, and the
@@ -665,13 +681,17 @@ const GROUP_LABEL: Record<string, string> = { glider: 'gliders', ultralight: 'ul
  */
 export function schematicCircuitFeatures(
   aerodromes: readonly Feature[],
-  drawn: ReadonlySet<string>,
+  drawn: ReadonlySet<string> | ReadonlyMap<string, ReadonlySet<string>>,
 ): DetailFeature[] {
   const out: DetailFeature[] = []
   for (const a of aerodromes) {
     const p = (a.properties ?? {}) as Record<string, unknown>
     const id = text(p['icao'], 12) ?? text(p['local_id'], 40)
-    if (!id || drawn.has(id)) continue
+    if (!id) continue
+    // A Set names aerodromes that draw their circuits entirely. A Map (see `drawnRunwayNumbers`) names, per aerodrome, the runway numbers its drawn legs
+    // cover: an end the drawing does not cover (ESME draws 12 and 30, the card also says 24 right-hand) still gets its standard turn arrow.
+    const covered = drawn instanceof Set ? (drawn.has(id) ? new Set<string>() : undefined) : (drawn as ReadonlyMap<string, ReadonlySet<string>>).get(id)
+    if (covered && covered.size === 0) continue
     const info = localInfo(p)
     if (!info.circuits.length) continue
     const runways = list(p['runways']) as RunwayLike[]
@@ -679,6 +699,7 @@ export function schematicCircuitFeatures(
     for (const c of info.circuits.filter(isDrawnCircuit)) {
       const arrow = circuitTurnArrow(runways, c)
       if (!arrow) continue
+      if (covered?.has(arrow.designator.slice(0, 2))) continue
       const hit = findThreshold(runways, c)!
       const key = `${hit.r}|${hit.i}|${c.direction}`
       const g = groups.get(key) ?? { arrow, direction: c.direction!, groups: new Set<CircuitGroup>(), forAll: false }

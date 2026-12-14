@@ -10,7 +10,7 @@
  */
 import type { Feature, FeatureCollection, Geometry } from 'geojson'
 import {
-  AREA_KINDS, CIRCUIT_GROUPS, CIRCUIT_GROUP_COLOR, DETAIL_KIND_COLOR, directionFeatures, isBothWaysLoop, formatLimit, formatLimits, holdingOrbitFeatures, schematicCircuitFeatures,
+  AREA_KINDS, CIRCUIT_GROUPS, CIRCUIT_GROUP_COLOR, DETAIL_KIND_COLOR, directionFeatures, isBothWaysLoop, formatLimit, formatLimits, holdingOrbitFeatures, schematicCircuitFeatures, drawnRunwayNumbers,
   type DetailFeature, type DetailKind, type DetailProps,
   ROUTE_KINDS,
 } from './aerodromeDetails'
@@ -340,8 +340,7 @@ export function buildDetailsMapData(
   details: readonly Feature<Geometry, DetailProps>[],
   aerodromes: readonly Feature[],
 ): FeatureCollection<Geometry, DetailProps & { label: string; clabel: string }> {
-  const drawn = new Set(details.filter(f => f.properties.kind === 'circuit_leg' && f.geometry.type === 'LineString')
-    .map(f => f.properties.aerodrome))
+  const drawn = drawnRunwayNumbers(details)      // per aerodrome: the runway numbers its drawn legs cover (none tagged: all)
   const all = [...details, ...schematicCircuitFeatures(aerodromes, drawn), ...holdingOrbitFeatures(details), ...directionFeatures(details)]
   return {
     type: 'FeatureCollection',
