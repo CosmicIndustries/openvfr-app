@@ -1,9 +1,11 @@
+#include "OsmMapItem.h"
+
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
 #include <QLoggingCategory>
-#include <QQmlContext>
 #include <QUrl>
+#include <QtQml>
 
 int main(int argc, char *argv[])
 {
@@ -13,16 +15,13 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("CosmicIndustries"));
 
     QLoggingCategory::setFilterRules(
-        QStringLiteral("qt.location.*.debug=true\n"
-                       "qt.positioning.*.debug=true")
+        QStringLiteral("qt.network.*.debug=false\n"
+                       "qt.positioning.*.debug=false")
     );
+
+    qmlRegisterType<OsmMapItem>("Cosmic.OpenVFR.Native", 1, 0, "OsmMap");
 
     QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(
-        QStringLiteral("openVfrMapUserAgent"),
-        QStringLiteral("OpenVFR/0.1.0 (+https://github.com/CosmicIndustries/openvfr-app)")
-    );
-
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreationFailed,
@@ -31,8 +30,7 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection
     );
 
-    // Load from the compiled QML resource tree. This works on Qt 6.4;
-    // loadFromModule() is only available starting with Qt 6.5.
+    // Load from the compiled QML resource tree. This works on Qt 6.4.
     engine.load(QUrl(QStringLiteral("qrc:/Cosmic/OpenVFR/qml/Main.qml")));
     return app.exec();
 }
