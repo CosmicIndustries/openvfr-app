@@ -170,11 +170,6 @@ ApplicationWindow {
             color: "#0d1720"
             clip: true
 
-            Plugin {
-                id: unusedMapPlugin
-                name: "maplibre"
-            }
-
             MapView {
                 id: mapView
                 anchors.fill: parent
