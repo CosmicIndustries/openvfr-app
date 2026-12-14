@@ -18,12 +18,14 @@ contracts and services.
 
 ## Dependencies
 
-- Qt 6.4 or newer, including Qt Quick, Qt Quick Controls, Qt Location and Qt Positioning.
+- Qt 6.4 or newer, including Qt Quick, Qt Quick Controls, Qt Location and Qt Positioning. Qt Location is a separate Qt module; a Qt 6.4 core/QML installation alone is not sufficient.
 - CMake 3.21 or newer, Ninja and a C++17 compiler.
 
 The startup code uses a compiled QML resource URL so it remains compatible
 with Qt 6.4; the newer `QQmlApplicationEngine::loadFromModule()` API is not
-required.
+required. Before building, confirm that the matching Qt 6 Location development
+package and QML plugin are installed for your distribution. Some Qt 6.4-based
+distributions ship Qt Location only for Qt 5, not Qt 6.
 
 ## Build
 
