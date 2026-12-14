@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QImage>
 #include <QNetworkDiskCache>
+#include <QMetaObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPainter>
@@ -63,7 +64,7 @@ OsmMapItem::OsmMapItem(QQuickItem *parent)
     const QString cacheDirectory = cacheRoot + QStringLiteral("/osm-tiles");
     QDir().mkpath(cacheDirectory);
 
-    m_diskCache = new QNetworkDiskCache(this);
+    m_diskCache = new QNetworkDiskCache;
     m_diskCache->setCacheDirectory(cacheDirectory);
     m_diskCache->setMaximumCacheSize(kDiskCacheLimit);
     m_network.setCache(m_diskCache);
@@ -153,6 +154,26 @@ void OsmMapItem::setErrorString(const QString &message)
     emit statusChanged();
 }
 
+void OsmMapItem::scheduleTileRequest(const QString &key, int zoom, int x, int y)
+{
+    // QQuickPaintedItem::paint() runs on Qt's scene-graph render thread.
+    // Marshal network/cache operations back to this item's GUI thread.
+    m_scheduledMutex.lock();
+    if (m_scheduled.contains(key)) {
+        m_scheduledMutex.unlock();
+        return;
+    }
+    m_scheduled.insert(key);
+    m_scheduledMutex.unlock();
+
+    QMetaObject::invokeMethod(this, [this, key, zoom, x, y]() {
+        m_scheduledMutex.lock();
+        m_scheduled.remove(key);
+        m_scheduledMutex.unlock();
+        requestTile(key, zoom, x, y);
+    }, Qt::QueuedConnection);
+}
+
 void OsmMapItem::requestTile(const QString &key, int zoom, int x, int y)
 {
     if (m_inFlight.contains(key))
@@ -175,8 +196,10 @@ void OsmMapItem::requestTile(const QString &key, int zoom, int x, int y)
     request.setRawHeader(
         QByteArrayLiteral("User-Agent"),
         QByteArrayLiteral("OpenVFR/0.1.0 (+https://github.com/CosmicIndustries/openvfr-app)"));
+    // PreferNetwork revalidates stale cache entries instead of returning
+    // stale map tiles; fresh, valid HTTP cache entries are still reusable.
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute,
-                         QNetworkRequest::PreferCache);
+                         QNetworkRequest::PreferNetwork);
 
     QNetworkReply *reply = m_network.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, key]() {
@@ -247,7 +270,7 @@ void OsmMapItem::paint(QPainter *painter)
             if (QImage *tile = m_tiles.object(key)) {
                 painter->drawImage(target, *tile);
             } else {
-                requestTile(key, tileZoom, x, tileY);
+                scheduleTileRequest(key, tileZoom, x, tileY);
             }
         }
     }
