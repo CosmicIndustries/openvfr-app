@@ -18,11 +18,13 @@ describe('aerodromeDetailsStyle', () => {
 
   it('runway focus narrows only circuit layers', () => {
     const f = { aerodrome: 'ESMH', runway: '06' }
-    const circuit = DETAIL_LAYERS.find(l => l.id === CIRCUIT_LAYER_IDS[0])!
+    const circuit = DETAIL_LAYERS.find(l => l.id === 'ad-circuit-chevrons')!      // the direction marks follow the choice; the lines themselves stay (see the ESME tests below)
     expect(JSON.stringify(layerFilter(circuit, f))).toContain('rw_06')
+    const line = DETAIL_LAYERS.find(l => l.id === 'ad-circuit-line')!
+    expect(layerFilter(line, f)).toBe(line.filter)
     const fill = DETAIL_LAYERS.find(l => l.id === 'ad-details-fill')!
     expect(layerFilter(fill, f)).toBe(fill.filter)
-    expect(layerFilter(circuit, null)).toBe(circuit.filter)
+    expect(JSON.stringify(layerFilter(circuit, null))).toContain('hidden-until-a-runway-end-is-chosen')      // tagged legs: no direction marks until an end is chosen
   })
 
   it('map data: turn arrows from aerodrome circuits, labels only for areas and points', () => {
@@ -320,32 +322,37 @@ describe('runway focus on a pattern drawn per runway number (ESME: legs named "F
   const data = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [
     leg('Final 12', '|12L|12R|'), leg('Base 12', '|12L|12R|'), leg('Final 30', '|30L|30R|'), leg('RH base 30', '|30L|30R|'), leg('Downwind'),
   ] })!.features, []) as { features: Feature[] }
-  const lines = DETAIL_LAYERS.filter(l => l.id.startsWith('ad-circuit-line'))      // one layer per aircraft group
-  const shownNames = (focus: { aerodrome: string; runway: string } | null) => {
-    const eff = focusWithCircuits(data, focus)
-    return data.features.filter(f => lines.some(l => evalFilter(layerFilter(l, eff), f) === true)).map(f => (f.properties as { name: string }).name)
+  const ALL = ['Base 12', 'Downwind', 'Final 12', 'Final 30', 'RH base 30']
+  const layersOf = (prefix: string) => DETAIL_LAYERS.filter(l => l.id.startsWith(prefix))      // one layer per aircraft group
+  const shown = (prefix: string, focus: { aerodrome: string; runway: string } | null, fc = data) => {
+    const eff = focusWithCircuits(fc, focus)
+    return fc.features.filter(f => layersOf(prefix).some(l => evalFilter(layerFilter(l, eff), f) === true)).map(f => (f.properties as { name: string }).name).sort()
   }
 
-  it('an end with legs shows its own and the untagged ones, not the other runway', () => {
-    expect(shownNames({ aerodrome: 'ESME', runway: '30L' }).sort()).toEqual(['Downwind', 'Final 30', 'RH base 30'])
-    expect(shownNames({ aerodrome: 'ESME', runway: '12R' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12'])
+  it('the circuit lines and labels stay for every runway, whatever end is chosen', () => {
+    for (const focus of [null, { aerodrome: 'ESME', runway: '30L' }, { aerodrome: 'ESME', runway: '12R' }, { aerodrome: 'ESME', runway: '24' }]) {
+      expect(shown('ad-circuit-line', focus)).toEqual(ALL)
+      expect(shown('ad-circuit-label', focus)).toEqual(ALL)
+    }
   })
 
-  it('an end given as a bare number ("12", "30") or against legs tagged without a letter still finds its legs', () => {
-    expect(shownNames({ aerodrome: 'ESME', runway: '30' }).sort()).toEqual(['Downwind', 'Final 30', 'RH base 30'])
-    expect(shownNames({ aerodrome: 'ESME', runway: '12' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12'])
+  it('the direction chevrons show up only for the chosen end (like the direction marks of ESTT), the untagged leg keeps its own', () => {
+    expect(shown('ad-circuit-chevrons', null)).toEqual(['Downwind'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '30L' })).toEqual(['Downwind', 'Final 30', 'RH base 30'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '12R' })).toEqual(['Base 12', 'Downwind', 'Final 12'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '24' })).toEqual(['Downwind'])             // no leg of its own: nothing to point out
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESXX', runway: '30L' })).toEqual(['Downwind'])           // another aerodrome's choice
+  })
+
+  it('an end given as a bare number ("12", "30") or against legs tagged without a letter finds its legs', () => {
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '30' })).toEqual(['Downwind', 'Final 30', 'RH base 30'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '12' })).toEqual(['Base 12', 'Downwind', 'Final 12'])
     const bare = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [leg('Final 12', '|12|'), leg('Final 30', '|30|')] })!.features, []) as { features: Feature[] }
-    const names = (runway: string) => bare.features.filter(f => lines.some(l => evalFilter(layerFilter(l, focusWithCircuits(bare, { aerodrome: 'ESME', runway })), f) === true)).map(f => (f.properties as { name: string }).name)
-    expect(names('12L')).toEqual(['Final 12'])
-    expect(names('30R')).toEqual(['Final 30'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '12L' }, bare)).toEqual(['Final 12'])
+    expect(shown('ad-circuit-chevrons', { aerodrome: 'ESME', runway: '30R' }, bare)).toEqual(['Final 30'])
   })
 
-  it('an end the aerodrome draws no circuit for (06/24) keeps every leg, not just the downwind', () => {
-    expect(shownNames({ aerodrome: 'ESME', runway: '24' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12', 'Final 30', 'RH base 30'])
-    expect(shownNames(null).length).toBe(5)
-  })
-
-  it('another aerodrome\'s focus is untouched by this one', () => {
-    expect(focusWithCircuits(data, { aerodrome: 'ESXX', runway: '30L' })).toBeNull()      // no leg of its own there: unfocused
+  it('an aerodrome with no leg for the chosen end is unfocused', () => {
+    expect(focusWithCircuits(data, { aerodrome: 'ESXX', runway: '30L' })).toBeNull()
   })
 })

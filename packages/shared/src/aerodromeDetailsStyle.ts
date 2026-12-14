@@ -250,7 +250,15 @@ export function layerFilter(l: DetailLayerSpec, focus: CircuitFocus | null, rele
   if (l.id.startsWith('ad-circuit-dirmarks')) {      // startsWith: the native style splits it per aircraft group (`ad-circuit-dirmarks-glider` ...)
     return focus ? ['all', l.filter, ['==', ['get', 'aerodrome'], focus.aerodrome], onEnd(focus.runway)] : ['all', l.filter, ['==', ['get', 'role'], 'hidden-until-a-runway-end-is-chosen']]      // always false, in expression form: a bare ['==', 0, 1] can make a native renderer read the whole filter as the old filter syntax
   }
-  if (!focus || l.group !== 'circuits') return l.filter
+  if (l.group !== 'circuits') return l.filter
+  // The drawn circuit lines and their labels never disappear on a runway choice (a pilot choosing 30 still sees where the 12 pattern lies). What the choice brings up is the DIRECTION of the legs
+  // flown from that end: the chevrons of a leg tagged for runway ends show only at the chosen aerodrome for the chosen end (like the direction marks of a loop flown both ways), the chevrons of an
+  // untagged leg always show. The turn arrows of circuits known only by direction narrow to the chosen end as before.
+  if (l.id.startsWith('ad-circuit-chevrons')) {
+    return ['all', l.filter, ['any', ['!', ['has', 'rwys']], focus ? ['all', ['==', ['get', 'aerodrome'], focus.aerodrome], onEnd(focus.runway)] : ['==', ['get', 'role'], 'hidden-until-a-runway-end-is-chosen']]]
+  }
+  if (!l.id.startsWith('ad-circuit-turn')) return l.filter
+  if (!focus) return l.filter
   return ['all', l.filter, ['any', ['!=', ['get', 'aerodrome'], focus.aerodrome], ['!', ['has', 'rwys']],
     onEnd(focus.runway)]]
 }
