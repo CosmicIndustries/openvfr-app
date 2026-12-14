@@ -6,18 +6,19 @@
 #include <QNetworkDiskCache>
 #include <QMetaObject>
 #include <QNetworkReply>
+#include <QNetworkCacheMetaData>
 #include <QNetworkRequest>
 #include <QPainter>
 #include <QQuickItem>
 #include <QStandardPaths>
 #include <QtMath>
 
-#include <algorithm>
 #include <cmath>
 #include <utility>
 
 namespace {
 constexpr double kTileSize = 256.0;
+constexpr double kPi = 3.14159265358979323846;
 constexpr double kMaxMercatorLatitude = 85.05112878;
 constexpr int kMinimumZoom = 2;
 constexpr int kMaximumZoom = 19;
@@ -39,7 +40,7 @@ double latitudeToWorldY(double latitude, double worldSize)
 double worldYToLatitude(double y, double worldSize)
 {
     const double normalized = 1.0 - (2.0 * y / worldSize);
-    return qRadiansToDegrees(std::atan(std::sinh(normalized * M_PI)));
+    return qRadiansToDegrees(std::atan(std::sinh(normalized * kPi)));
 }
 
 int wrappedTileX(int x, int tileCount)
@@ -211,6 +212,14 @@ void OsmMapItem::requestTile(const QString &key, int zoom, int x, int y)
             if (image.loadFromData(payload) && !image.isNull()) {
                 const int costKiB = qMax(1, static_cast<int>((image.sizeInBytes() + 1023) / 1024));
                 m_tiles.insert(key, new QImage(std::move(image)), costKiB);
+
+                // Keep the decoded in-memory copy no longer than the server's
+                // HTTP expiry. If the response has no readable expiry, use
+                // the OSM policy's seven-day minimum cache fallback.
+                const QDateTime expiry = m_diskCache->metaData(reply->url()).expirationDate();
+                m_memoryExpiry.insert(
+                    key,
+                    expiry.isValid() ? expiry : QDateTime::currentDateTimeUtc().addDays(7));
                 m_failedUntil.remove(key);
                 if (!m_mapReady) {
                     m_mapReady = true;
@@ -267,9 +276,15 @@ void OsmMapItem::paint(QPainter *painter)
                                 tileDrawSize,
                                 tileDrawSize);
 
-            if (QImage *tile = m_tiles.object(key)) {
+            QImage *tile = m_tiles.object(key);
+            const QDateTime expiry = m_memoryExpiry.value(key);
+            if (tile && expiry.isValid() && expiry > QDateTime::currentDateTimeUtc()) {
                 painter->drawImage(target, *tile);
             } else {
+                if (tile) {
+                    m_tiles.remove(key);
+                    m_memoryExpiry.remove(key);
+                }
                 scheduleTileRequest(key, tileZoom, x, tileY);
             }
         }
