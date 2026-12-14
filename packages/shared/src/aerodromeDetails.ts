@@ -643,6 +643,69 @@ export function directionFeatures(details: readonly DetailFeature[]): DetailFeat
   return out
 }
 
+/** Bearing-free direction of runway end `end` (the way it is flown: threshold -> opposite threshold) as a unit vector (east, north) in metres, from the aerodrome's runway data. */
+function endVector(runways: readonly RunwayLike[], end: string): [number, number] | null {
+  const bare = (d: string) => d.replace(/[LRC]$/, '')
+  for (const exact of [true, false]) {
+    for (const r of runways) {
+      const t = ths(r)
+      const i = t.findIndex(x => { const d = String(x.designator ?? '').toUpperCase(); return exact ? d === end : bare(d) === bare(end) })
+      if (i < 0 || t.length < 2) continue
+      const a = t[i]!, b = t[i === 0 ? 1 : 0]!
+      if (typeof a.lat !== 'number' || typeof a.lon !== 'number' || typeof b.lat !== 'number' || typeof b.lon !== 'number') continue
+      const [mx, my] = metres(a.lat)
+      const ex = (b.lon - a.lon) * mx, ny = (b.lat - a.lat) * my
+      const len = Math.hypot(ex, ny)
+      return len > 50 ? [ex / len, ny / len] : null
+    }
+  }
+  return null
+}
+
+/**
+ * The legs of ONE pattern drawn as separate lines per runway ("Final 12", "RH base 30" carry `rwys`) share legs no runway owns (the downwind). Such a leg runs the opposite way for each runway
+ * end: against the landing direction. For every runway number the tagged legs name, each untagged leg that lies roughly along that runway (within 40 degrees) gets a hidden direction mark
+ * (role 'dir', `rwys` = that number's ends) turned against the landing direction, shown only for the chosen end like the marks of a loop flown both ways, and the leg itself loses its
+ * one-way chevrons (`parallel`: it has no direction of its own). Needs the runway thresholds of `aerodromes`.
+ */
+export function legDirectionFeatures(details: readonly DetailFeature[], aerodromes: readonly Feature[]): { marks: DetailFeature[]; parallel: Set<DetailFeature> } {
+  const marks: DetailFeature[] = [], parallel = new Set<DetailFeature>()
+  const runwaysOf = new Map<string, RunwayLike[]>()
+  for (const a of aerodromes) {
+    const p = (a.properties ?? {}) as Record<string, unknown>
+    const id = text(p['icao'], 12) ?? text(p['local_id'], 40)
+    if (id) runwaysOf.set(id, list(p['runways']) as RunwayLike[])
+  }
+  const isLeg = (f: DetailFeature) => f.properties.kind === 'circuit_leg' && !f.properties.schematic && f.geometry.type === 'LineString'
+  const byAd = new Map<string, DetailFeature[]>()
+  for (const f of details) if (isLeg(f)) byAd.set(f.properties.aerodrome, [...(byAd.get(f.properties.aerodrome) ?? []), f])
+  for (const [ad, legs] of byAd) {
+    const ends = new Map<string, Set<string>>()                            // runway number -> the ends the tagged legs name
+    for (const f of legs) for (const m of (f.properties.rwys ?? '').matchAll(/\|(\d{2})([LRC]?)(?=\|)/g)) ends.set(m[1]!, (ends.get(m[1]!) ?? new Set<string>()).add(m[1]! + m[2]!))
+    if (!ends.size) continue
+    const rw = runwaysOf.get(ad) ?? []
+    for (const f of legs.filter(l => !l.properties.rwys)) {
+      const c = (f.geometry as LineString).coordinates
+      if (c.length < 2) continue
+      const [mx, my] = metres(c[0]![1]!)
+      const dx = (c[c.length - 1]![0]! - c[0]![0]!) * mx, dy = (c[c.length - 1]![1]! - c[0]![1]!) * my
+      const len = Math.hypot(dx, dy)
+      if (len < 100) continue
+      for (const [num, set] of ends) {
+        const head = endVector(rw, [...set][0]!)
+        if (!head) continue
+        const cos = (dx * head[0] + dy * head[1]) / len
+        if (Math.abs(cos) < Math.cos((40 * Math.PI) / 180)) continue         // not along this runway
+        marks.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: cos < 0 ? c : [...c].reverse() },       // against the landing direction
+          properties: { ...f.properties, role: 'dir', schematic: true, rwys: `|${[...set].sort().join('|')}|`, oneWay: true, name: '', remarks: null } })
+        parallel.add(f)
+        void num
+      }
+    }
+  }
+  return { marks, parallel }
+}
+
 /** Orbit features for the holding points in a details file that state a direction (role 'turn'). */
 export function holdingOrbitFeatures(details: readonly DetailFeature[]): DetailFeature[] {
   const out: DetailFeature[] = []

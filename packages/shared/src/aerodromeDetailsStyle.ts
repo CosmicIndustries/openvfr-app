@@ -10,7 +10,7 @@
  */
 import type { Feature, FeatureCollection, Geometry } from 'geojson'
 import {
-  AREA_KINDS, CIRCUIT_GROUPS, CIRCUIT_GROUP_COLOR, DETAIL_KIND_COLOR, directionFeatures, isBothWaysLoop, formatLimit, formatLimits, holdingOrbitFeatures, schematicCircuitFeatures, drawnRunwayNumbers,
+  AREA_KINDS, CIRCUIT_GROUPS, CIRCUIT_GROUP_COLOR, DETAIL_KIND_COLOR, directionFeatures, isBothWaysLoop, formatLimit, formatLimits, holdingOrbitFeatures, schematicCircuitFeatures, drawnRunwayNumbers, legDirectionFeatures,
   type DetailFeature, type DetailKind, type DetailProps,
   ROUTE_KINDS,
 } from './aerodromeDetails'
@@ -364,7 +364,8 @@ export function buildDetailsMapData(
   aerodromes: readonly Feature[],
 ): FeatureCollection<Geometry, DetailProps & { label: string; clabel: string }> {
   const drawn = drawnRunwayNumbers(details)      // per aerodrome: the runway numbers its drawn legs cover (none tagged: all)
-  const all = [...details, ...schematicCircuitFeatures(aerodromes, drawn), ...holdingOrbitFeatures(details), ...directionFeatures(details)]
+  const legDirs = legDirectionFeatures(details, aerodromes)
+  const all = [...details, ...schematicCircuitFeatures(aerodromes, drawn), ...holdingOrbitFeatures(details), ...directionFeatures(details), ...legDirs.marks]
   return {
     type: 'FeatureCollection',
     features: all.map(f => {
@@ -374,7 +375,7 @@ export function buildDetailsMapData(
       return { ...f, properties: {
         ...f.properties,
         ...endFlags(f.properties.rwys),
-        ...(isBothWaysLoop(f as DetailFeature) ? { oneWay: false } : {}),      // flown the other way round from the other end: no one-way marks of its own
+        ...(isBothWaysLoop(f as DetailFeature) || legDirs.parallel.has(f as DetailFeature) ? { oneWay: false } : {}),      // flown the other way round from the other end: no one-way marks of its own
         label: area ? [area, f.properties.pending ? '(unreviewed)' : null].filter(Boolean).join('\n') : '',
         clabel: f.properties.kind === 'circuit_leg' || ROUTE_KINDS.has(f.properties.kind as DetailKind) ? circuitLabel(f.properties.name, f.properties.aircraft) : '',
         // flat copies for the tap popup (a rendered feature returns nested values as JSON text)

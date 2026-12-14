@@ -356,3 +356,34 @@ describe('runway focus on a pattern drawn per runway number (ESME: legs named "F
     expect(focusWithCircuits(data, { aerodrome: 'ESXX', runway: '30L' })).toBeNull()
   })
 })
+
+describe('one pattern drawn as separate legs: the shared downwind runs against the landing direction of the chosen end (ESME)', () => {
+  const ad = { type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [13.33, 55.85] }, properties: { icao: 'ESME', runways: [
+    { designator: '12R/30L', thresholds: [{ designator: '12R', lat: 55.851489, lon: 13.325088 }, { designator: '30L', lat: 55.846665, lon: 13.334574 }] }] } }
+  const leg = (name: string, coords: number[][], rwys?: string) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords },
+    properties: { icao: 'ESME', kind: 'circuit_leg', name, ...(rwys ? { rwys } : {}) } })
+  const data = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [
+    leg('Final 12', [[13.3108, 55.8586], [13.324, 55.8519]], '|12R|'),
+    leg('Final 30', [[13.3686, 55.8281], [13.3356, 55.8462]], '|30L|'),
+    leg('Downwind', [[13.3334, 55.8724], [13.389, 55.8419]]),                       // drawn south-east, which is the landing direction of 12
+    leg('Cross', [[13.30, 55.84], [13.30, 55.86]]),                                  // across the runway: not a downwind
+  ] })!.features, [ad]) as { features: Feature[] }
+  const dirs = data.features.filter(f => (f.properties as { role?: string }).role === 'dir')
+  const heading = (f: Feature) => { const c = (f.geometry as GeoJSON.LineString).coordinates; return c[c.length - 1]![0]! > c[0]![0]! ? 'south-east' : 'north-west' }
+
+  it('gets one hidden direction mark per runway, turned against that runway\'s landing direction', () => {
+    const byRwys = Object.fromEntries(dirs.map(f => [(f.properties as { rwys: string }).rwys, heading(f)]))
+    expect(byRwys).toEqual({ '|12R|': 'north-west', '|30L|': 'south-east' })
+  })
+
+  it('the leg loses its own chevrons; the cross leg is left alone; only the chosen end shows its mark', () => {
+    const name = (f: Feature) => (f.properties as { name: string }).name
+    expect(data.features.find(f => name(f) === 'Downwind' && (f.properties as { role?: string }).role !== 'dir')!.properties!['oneWay']).toBe(false)
+    expect(data.features.find(f => name(f) === 'Cross')!.properties!['oneWay']).toBeUndefined()
+    const mark = DETAIL_LAYERS.find(l => l.id === 'ad-circuit-dirmarks')!
+    const shown = (runway: string | null) => dirs.filter(f => evalFilter(layerFilter(mark, runway ? { aerodrome: 'ESME', runway } : null), f) === true).map(f => (f.properties as { rwys: string }).rwys)
+    expect(shown(null)).toEqual([])
+    expect(shown('12R')).toEqual(['|12R|'])
+    expect(shown('30L')).toEqual(['|30L|'])
+  })
+})
