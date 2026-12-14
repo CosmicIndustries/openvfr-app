@@ -142,7 +142,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: map.errorString.length > 0 ? map.errorString : (mapReady ? "OSM map ready" : "Loading map tiles…")
+                    text: map.errorString.length > 0 ? map.errorString : (map.mapReady ? "OSM map ready" : "Loading map tiles…")
                     color: map.errorString.length > 0 ? "#fca5a5" : window.accent
                     font.pixelSize: 13
                     wrapMode: Text.WordWrap
@@ -171,8 +171,6 @@ ApplicationWindow {
             Layout.fillHeight: true
             color: "#0d1720"
             clip: true
-
-            property bool mapReady: map.mapReady
 
             Map {
                 id: map
