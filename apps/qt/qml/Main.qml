@@ -179,7 +179,37 @@ ApplicationWindow {
                 center: QtPositioning.coordinate(31.15, -81.49)
                 zoomLevel: 9
                 copyrightsVisible: true
-                gesture.enabled: true
+
+                property geoCoordinate startCentroid
+
+                PinchHandler {
+                    id: pinch
+                    target: null
+                    onActiveChanged: if (active) {
+                        map.startCentroid = map.toCoordinate(pinch.centroid.position, false)
+                    }
+                    onScaleChanged: (delta) => {
+                        map.zoomLevel = Math.max(map.minimumZoomLevel,
+                            Math.min(map.maximumZoomLevel, map.zoomLevel + Math.log2(delta)))
+                        map.alignCoordinateToPoint(map.startCentroid, pinch.centroid.position)
+                    }
+                    grabPermissions: PointerHandler.TakeOverForbidden
+                }
+
+                WheelHandler {
+                    id: wheel
+                    acceptedDevices: Qt.platform.pluginName === "cocoa" || Qt.platform.pluginName === "wayland"
+                                     ? PointerDevice.Mouse | PointerDevice.TouchPad
+                                     : PointerDevice.Mouse
+                    rotationScale: 1 / 120
+                    property: "zoomLevel"
+                }
+
+                DragHandler {
+                    id: drag
+                    target: null
+                    onTranslationChanged: (delta) => map.pan(-delta.x, -delta.y)
+                }
             }
 
             Rectangle {
