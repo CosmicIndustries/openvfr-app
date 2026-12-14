@@ -8,17 +8,20 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Qt 6.4 is the baseline available on Debian Bookworm / ROCK 5B images.
+# Use Qt 6.4 modules already available in the ROCK 5B development image.
+# The OSM renderer is implemented with Qt Quick + Qt Network; Qt Location
+# is intentionally not required.
 find_package(Qt6 6.4 REQUIRED COMPONENTS
     Quick
     QuickControls2
-    Location
-    Positioning
+    Network
 )
 qt_standard_project_setup(REQUIRES 6.4)
 
 qt_add_executable(openvfr-qt
     src/main.cpp
+    src/OsmMapItem.cpp
+    src/OsmMapItem.h
 )
 
 qt_add_qml_module(openvfr-qt
@@ -33,8 +36,7 @@ target_link_libraries(openvfr-qt
     PRIVATE
         Qt6::Quick
         Qt6::QuickControls2
-        Qt6::Location
-        Qt6::Positioning
+        Qt6::Network
 )
 
 install(TARGETS openvfr-qt
