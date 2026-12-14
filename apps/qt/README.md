@@ -33,8 +33,10 @@ cmake --build build/qt --parallel 2
 
 The map item requests only tiles intersecting the visible map viewport. It
 sends an application-specific User-Agent and uses Qt's HTTP disk cache with
-a 512 MiB maximum. HTTP cache metadata is left to Qt's network cache; the
-application does not issue cache-bypass headers or tile-prefetch requests.
+a 512 MiB maximum. Expiry metadata is honored for decoded in-memory tiles;
+when response expiry cannot be read, the in-memory cache uses the OSM policy's
+seven-day fallback. Expired disk entries are revalidated through Qt Network.
+The application does not issue cache-bypass headers or tile-prefetch requests.
 
 **Important OSM tile-service restriction:** the public
 `tile.openstreetmap.org` servers prohibit bulk downloading and offline
