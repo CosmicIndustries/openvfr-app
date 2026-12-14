@@ -508,9 +508,9 @@ function findThreshold(runways: readonly RunwayLike[], c: CircuitInfo): { r: num
 
 const NM = 1852
 /** Turn arrow: straight on past the departure end, then a quarter turn toward the circuit side. */
-export const TURN_STRAIGHT_NM = 0.25
-export const TURN_RADIUS_NM = 0.3
-const HEAD_NM = 0.09
+export const TURN_STRAIGHT_NM = 0.15
+export const TURN_RADIUS_NM = 0.18
+const HEAD_NM = 0.06
 
 function metres(lat0: number): [number, number] {
   return [111_320 * Math.cos((lat0 * Math.PI) / 180), 110_540]

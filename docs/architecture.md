@@ -539,7 +539,7 @@ schematic circuit: `packages/shared/src/aerodromeDetails.ts`.
 airspace layers (areas filled per kind with name and heights, circuit legs
 with direction chevrons, points labelled; `reporting_point` features are the base layer's outline triangle `wp-rp` with their name, switched with web "VFR reporting points" / native VFR reporting points). An aerodrome that states a circuit
 direction but has no drawn circuit gets a **turn arrow**: from the departure end
-of the take-off runway, 0.25 NM straight on, then a quarter turn toward the
+of the take-off runway, 0.15 NM straight on, then a quarter turn (radius 0.18 NM) toward the
 circuit side, labelled "RWY 06 RH" (aircraft categories named only when the
 circuit is not for everyone: "RWY 30 RH · gliders"). It says what the source
 says ("after take-off, turn right") and never suggests a pattern size or shape.
