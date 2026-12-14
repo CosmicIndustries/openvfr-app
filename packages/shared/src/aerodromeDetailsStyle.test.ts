@@ -330,6 +330,15 @@ describe('runway focus on a pattern drawn per runway number (ESME: legs named "F
     expect(shownNames({ aerodrome: 'ESME', runway: '12R' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12'])
   })
 
+  it('an end given as a bare number ("12", "30") or against legs tagged without a letter still finds its legs', () => {
+    expect(shownNames({ aerodrome: 'ESME', runway: '30' }).sort()).toEqual(['Downwind', 'Final 30', 'RH base 30'])
+    expect(shownNames({ aerodrome: 'ESME', runway: '12' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12'])
+    const bare = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [leg('Final 12', '|12|'), leg('Final 30', '|30|')] })!.features, []) as { features: Feature[] }
+    const names = (runway: string) => bare.features.filter(f => lines.some(l => evalFilter(layerFilter(l, focusWithCircuits(bare, { aerodrome: 'ESME', runway })), f) === true)).map(f => (f.properties as { name: string }).name)
+    expect(names('12L')).toEqual(['Final 12'])
+    expect(names('30R')).toEqual(['Final 30'])
+  })
+
   it('an end the aerodrome draws no circuit for (06/24) keeps every leg, not just the downwind', () => {
     expect(shownNames({ aerodrome: 'ESME', runway: '24' }).sort()).toEqual(['Base 12', 'Downwind', 'Final 12', 'Final 30', 'RH base 30'])
     expect(shownNames(null).length).toBe(5)

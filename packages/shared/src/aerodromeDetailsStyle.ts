@@ -262,19 +262,34 @@ export function layerFilter(l: DetailLayerSpec, focus: CircuitFocus | null, rele
  */
 export function focusWithCircuits(fc: { features: readonly Feature[] } | null | undefined, focus: CircuitFocus | null): CircuitFocus | null {
   if (!focus || !fc) return focus
-  const flag = `rw_${focus.runway}`
   const has = fc.features.some(f => {
     const p = (f.properties ?? {}) as Record<string, unknown>
-    return p['aerodrome'] === focus.aerodrome && p['kind'] === 'circuit_leg' && p[flag] === true && p['role'] !== 'hidden-until-a-runway-end-is-chosen'
+    return p['aerodrome'] === focus.aerodrome && p['kind'] === 'circuit_leg' && flaggedForEnd(p, focus.runway) && p['role'] !== 'hidden-until-a-runway-end-is-chosen'
   })
   return has ? focus : null
 }
 
 /** A feature flown from runway end `end`: the flat flag buildDetailsMapData sets per end of `rwys` (`rw_12R: true`). A plain comparison,
  *  not a substring test of `rwys` (`in` with a string haystack): the circuit focus did nothing on an Android device with that form. */
-const onEnd = (end: string): Expr => ['==', ['get', `rw_${end}`], true]
-const endFlags = (rwys: unknown): Record<string, true> =>
-  typeof rwys === 'string' ? Object.fromEntries(rwys.split('|').filter(Boolean).map(e => [`rw_${e}`, true as const])) : {}
+const num = (end: string): string => end.slice(0, 2)
+/** The focus end against a leg's flags. A leg tagged "|12L|12R|" has rw_12L, rw_12R and rw_12 (the bare number, so a focus on "12" finds it); a leg tagged just "|12|" (no letter: it does
+ *  not say which parallel runway) has rwb_12 as well, which every end of that number matches ("12L" too). */
+const onEnd = (end: string): Expr => /[LRC]$/.test(end)
+  ? ['any', ['==', ['get', `rw_${end}`], true], ['==', ['get', `rwb_${num(end)}`], true]]
+  : ['==', ['get', `rw_${end}`], true]
+const endFlags = (rwys: unknown): Record<string, true> => {
+  const out: Record<string, true> = {}
+  if (typeof rwys !== 'string') return out
+  for (const e of rwys.split('|').filter(Boolean)) {
+    out[`rw_${e}`] = true
+    out[`rw_${num(e)}`] = true
+    if (!/[LRC]$/.test(e)) out[`rwb_${e}`] = true
+  }
+  return out
+}
+/** Does this built feature belong to the focused end? (same rule as `onEnd`) */
+export const flaggedForEnd = (p: Record<string, unknown>, end: string): boolean =>
+  p[`rw_${end}`] === true || (/[LRC]$/.test(end) && p[`rwb_${num(end)}`] === true)
 
 /**
  * The official runways a drawn runway corrects (a runway a person moved or resized in the review): the base runway lines to leave out ("ESMI|12/30") and the base end numbers
