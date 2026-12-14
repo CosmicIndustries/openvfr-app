@@ -1,19 +1,35 @@
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QUrl>
 #include <QtGlobal>
 
+#include <QMapLibre/Utils>
+
 int main(int argc, char *argv[])
 {
-    // MapLibre Native Qt 3.x QML integration currently renders through OpenGL.
-    // Select the Qt Quick OpenGL RHI before creating the application/window.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGLRhi);
+    // Match Qt Quick's scene graph backend to the renderer this pinned
+    // MapLibre Native Qt build was compiled with (Vulkan or OpenGL on Linux).
+    const auto rendererType = QMapLibre::supportedRendererType();
+    const auto graphicsApi =
+        static_cast<QSGRendererInterface::GraphicsApi>(rendererType);
+    QQuickWindow::setGraphicsApi(graphicsApi);
+
+    QLoggingCategory::setFilterRules(
+        QStringLiteral("qt.location.*.debug=true\n"
+                       "qt.positioning.*.debug=true\n"
+                       "maplibre.*.debug=true")
+    );
 
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("OpenVFR"));
     QGuiApplication::setOrganizationName(QStringLiteral("CosmicIndustries"));
+
+    qInfo() << "OpenVFR native renderer:"
+            << (rendererType == QMapLibre::Vulkan ? "Vulkan" : "OpenGL")
+            << "Qt platform:" << QGuiApplication::platformName();
 
     QQmlApplicationEngine engine;
 
