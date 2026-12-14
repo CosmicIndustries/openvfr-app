@@ -44,22 +44,18 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribu
 let marker=L.marker([30.4941,-81.6879]).addTo(map);
 const fmt=(n,d=4)=>Number(n).toFixed(d);
 function setStatus(s,warning=false){$('status').textContent=s;$('status').className='status'+(warning?' warning':'')}
-async function json(url){const r=await fetch(url,{headers:{'Accept':'application/json'}});if(!r.ok)throw new Error('Provider returned HTTP '+r.status);return r.json()}
+async function json(url){const r=await fetch(url,{headers:{'Accept':'application/json'},credentials:'include'});if(!r.ok)throw new Error('Provider returned HTTP '+r.status);return r.json()}
 function stationRows(data){return Array.isArray(data)?data:(data?.data??[])}
 async function inspectStation(id){
  id=String(id||'').trim().toUpperCase();if(!/^[A-Z0-9]{4}$/.test(id)){setStatus('Enter a four-character ICAO station identifier.',true);return}
  $('station').value=id;setStatus('Querying NOAA for '+id+'…');
  $('metar').textContent='Loading…';$('taf').textContent='Loading…';
  try{
-  const [m,t]=await Promise.all([
-   json('https://aviationweather.gov/api/data/metar?ids='+encodeURIComponent(id)+'&format=json'),
-   json('https://aviationweather.gov/api/data/taf?ids='+encodeURIComponent(id)+'&format=json')
-  ]);
-  const mr=stationRows(m)[0],tr=stationRows(t)[0];
-  $('metar').textContent=mr?.rawOb||mr?.raw||'No current METAR returned';
-  $('metarDetail').textContent=mr?['Observed '+(mr.reportTime||mr.obsTime||'time not supplied'),mr.wspd!=null?'Wind '+mr.wdir+'°/'+mr.wspd+' kt':null,mr.visib!=null?'Visibility '+mr.visib+' SM':null,mr.temp!=null?'Temperature '+mr.temp+'°C':null].filter(Boolean).join(' · '):'';
-  $('taf').textContent=tr?.rawTAF||tr?.raw||'No TAF returned';
-  $('tafDetail').textContent=tr?'Forecast product returned by NOAA. Check issue and validity times in the raw TAF.':'';
+  const m=await json('/api/weather?icao='+encodeURIComponent(id));
+  $('metar').textContent=m.metar||'No current METAR returned';
+  $('metarDetail').textContent='Raw METAR returned through the authenticated OpenVFR weather proxy.';
+  $('taf').textContent=m.taf||'No TAF returned';
+  $('tafDetail').textContent=m.taf?'Forecast product returned through the OpenVFR proxy. Check issue and validity times in the raw TAF.':'';
   setStatus('NOAA response received · '+new Date().toLocaleTimeString());
  }catch(e){$('metar').textContent='Unavailable';$('taf').textContent='Unavailable';setStatus('Weather query failed: '+e.message,true)}
 }
@@ -73,16 +69,8 @@ async function inspectElevation(lat,lon){
 async function inspectPoint(lat,lon,label='Selected map location'){
  $('place').textContent=label;$('coords').textContent=fmt(Math.abs(lat))+'° '+(lat>=0?'N':'S')+', '+fmt(Math.abs(lon))+'° '+(lon>=0?'E':'W');
  marker.setLatLng([lat,lon]);setStatus('Inspecting selected location…');
- const dlat=1.5,dlon=1.5,bbox=[lat-dlat,lon-dlon,lat+dlat,lon+dlon].join(',');
- try{
-  const data=stationRows(await json('https://aviationweather.gov/api/data/metar?bbox='+encodeURIComponent(bbox)+'&format=json'));
-  const candidates=data.filter(x=>Number.isFinite(Number(x.lat))&&Number.isFinite(Number(x.lon)));
-  candidates.sort((a,b)=>Math.hypot((a.lat-lat),((a.lon-lon)*Math.cos(lat*Math.PI/180)))-Math.hypot((b.lat-lat),((b.lon-lon)*Math.cos(lat*Math.PI/180))));
-  const nearest=candidates[0];
-  if(nearest){$('station').value=nearest.icaoId||nearest.icao||'';await inspectStation($('station').value);setStatus('Nearest reporting station: '+$('station').value+' · '+fmt(nearest.lat-lat,2)+'° latitude offset');}
-  else{setStatus('No METAR station returned in the search area.',true);$('metar').textContent='No nearby report';$('taf').textContent='—'}
- }catch(e){setStatus('Nearby station lookup failed: '+e.message,true)}
  await inspectElevation(lat,lon);
+ setStatus('Location updated. Enter a known ICAO station to retrieve its METAR and TAF.');
 }
 map.on('click',e=>inspectPoint(e.latlng.lat,e.latlng.lng,'Selected map location'));
 $('lookup').addEventListener('click',()=>inspectStation($('station').value));
