@@ -2,6 +2,7 @@
 
 #include <QCache>
 #include <QDateTime>
+#include <QImage>
 #include <QHash>
 #include <QNetworkAccessManager>
 #include <QMutex>
@@ -10,7 +11,6 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-class QImage;
 class QNetworkDiskCache;
 class QPainter;
 
@@ -54,8 +54,12 @@ private:
 
     QNetworkAccessManager m_network;
     QNetworkDiskCache *m_diskCache = nullptr;
-    QCache<QString, QImage> m_tiles;
-    QHash<QString, QDateTime> m_memoryExpiry;
+    struct CachedTile {
+        QImage image;
+        QDateTime expiresAt;
+    };
+
+    QCache<QString, CachedTile> m_tiles;
     QSet<QString> m_inFlight;
     QMutex m_scheduledMutex;
     QSet<QString> m_scheduled;
