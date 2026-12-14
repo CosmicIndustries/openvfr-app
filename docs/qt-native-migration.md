@@ -81,11 +81,11 @@ from a compliant offline package.
 
 Port aerodromes, runways, navaids, reporting points, airspace, obstacles,
 terrain, labels, selection, tap/hover behavior, altitude filtering, and
-layer visibility. Preserve feature IDs and source attribution. Use Qt Location
-map items / QQuickItem overlays and benchmark large feature collections.
+layer visibility. Preserve feature IDs and source attribution. Use native
+QQuickItem overlays and benchmark large feature collections.
 
 Exit gate: representative aviation datasets render and can be inspected
-without browser dependencies.
+without browser dependencies. Use native QQuickItem overlays; avoid adding a Qt Location dependency unless the target platform ships a matching module.
 
 ### 3. Planning and flight context
 
@@ -145,6 +145,7 @@ Only after parity and regression gates pass:
       `feature/us-environment-first-pass`.
 - [x] Native Qt Quick application shell authored.
 - [x] Base map implemented as a native Qt Quick OSM raster tile item.
+- [x] Qt Location dependency removed; network tile requests are marshalled to the GUI thread.
 - [x] Browser and MapLibre Native dependencies removed from the starter app.
 - [x] Native migration boundaries and feature-parity gates documented.
 - [ ] Qt toolchain compiled and version verified on ROCK 5B.
