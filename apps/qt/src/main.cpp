@@ -3,7 +3,7 @@
 #include <QCoreApplication>
 #include <QLoggingCategory>
 #include <QQmlContext>
-#include <QtGlobal>
+#include <QUrl>
 
 int main(int argc, char *argv[])
 {
@@ -31,6 +31,8 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection
     );
 
-    engine.loadFromModule(QStringLiteral("Cosmic.OpenVFR"), QStringLiteral("Main"));
+    // Load from the compiled QML resource tree. This works on Qt 6.4;
+    // loadFromModule() is only available starting with Qt 6.5.
+    engine.load(QUrl(QStringLiteral("qrc:/Cosmic/OpenVFR/qml/Main.qml")));
     return app.exec();
 }
