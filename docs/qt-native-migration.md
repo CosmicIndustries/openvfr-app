@@ -3,9 +3,9 @@
 ## Decision
 
 Replace the React/Vite web client and React Native client with a native Qt
-Quick/QML client. Use Qt Location's OSM plugin for the base map and native
-Qt map items for OpenVFR aviation overlays. This is a client migration, not a
-rewrite of the data platform.
+Quick/QML client. Use a native Qt Quick OSM raster tile item for the online
+base map and native Qt Quick map items for OpenVFR aviation overlays. This is
+a client migration, not a rewrite of the data platform.
 
 The initial delivery target is Linux ARM64 on the ROCK 5B. The architecture
 should remain suitable for later supported Qt platforms.
@@ -23,7 +23,7 @@ should remain suitable for later supported Qt platforms.
 
 - React web UI, React hooks, and browser-only state orchestration.
 - React Native UI and React Native-specific map integration.
-- MapLibre GL JS in the desktop/web client with Qt Location's native Map.
+- MapLibre GL JS in the desktop/web client with a native Qt Quick tile renderer.
 - Browser service-worker and browser storage assumptions with native
   persistence, cache, network, and offline-download modules.
 
@@ -33,7 +33,7 @@ should remain suitable for later supported Qt platforms.
 
 | Module | Responsibility |
 | --- | --- |
-| Map | Qt Location OSM base map, camera, gestures, attribution and native overlays |
+| Map | Native Qt Quick OSM tile renderer, camera, gestures, attribution and native overlays |
 | Data | Manifest loading, version checks, GeoJSON/vector/raster data access |
 | Aviation | Aerodromes, runways, navaids, airspace, obstacles, procedures |
 | Weather | METAR, TAF, radar, model grids, wind and route forecast |
@@ -54,9 +54,9 @@ PostgREST contract.
 
 ### 0. Native map and toolchain gate
 
-- Build the Qt Location client on Linux ARM64.
-- Verify the OSM plugin loads, tile requests use the declared application
-  User-Agent, and attribution remains visible.
+- Build the Qt Quick + Qt Network client on Linux ARM64.
+- Verify visible OSM tile requests use the declared application User-Agent,
+  HTTP cache metadata is respected, and attribution remains visible.
 - Test pan/zoom, tile cache behavior, network loss and restoration.
 - Record Qt, Mesa, compiler and device versions.
 - Confirm the native map uses the working ROCK 5B graphics path. No browser
@@ -127,10 +127,11 @@ Only after parity and regression gates pass:
 
 - No Qt WebEngine, Chromium, Firefox, MapLibre GL JS, or MapLibre Native
   dependency is part of the native base-map implementation.
-- Qt Location's OSM plugin uses native Qt map rendering. Its renderer still
-  depends on the platform's native graphics stack; validate it on the ROCK
-  5B rather than assuming browser WebGL and Qt graphics have identical
-  failure modes.
+- The OSM raster renderer is a native QQuickPaintedItem and Qt Network
+  component; it does not require Qt Location. Qt Quick still depends on the
+  platform's native graphics stack, so validate rendering on the ROCK 5B
+  rather than assuming browser WebGL and Qt graphics have identical failure
+  modes.
 - The public OSM standard tile service prohibits bulk downloading and offline
   prefetch. Never use it for offline packages. Use a self-hosted OSM-derived
   tile service or a provider whose terms explicitly permit offline use.
@@ -143,7 +144,7 @@ Only after parity and regression gates pass:
 - [x] Separate `migration/qt-native-client` branch created from
       `feature/us-environment-first-pass`.
 - [x] Native Qt Quick application shell authored.
-- [x] Base map changed to Qt Location OSM plugin.
+- [x] Base map implemented as a native Qt Quick OSM raster tile item.
 - [x] Browser and MapLibre Native dependencies removed from the starter app.
 - [x] Native migration boundaries and feature-parity gates documented.
 - [ ] Qt toolchain compiled and version verified on ROCK 5B.
