@@ -257,7 +257,7 @@ export function layerFilter(l: DetailLayerSpec, focus: CircuitFocus | null, rele
   if (l.id.startsWith('ad-circuit-chevrons')) {
     return ['all', l.filter, ['any', ['!', ['has', 'rwys']], focus ? ['all', ['==', ['get', 'aerodrome'], focus.aerodrome], onEnd(focus.runway)] : ['==', ['get', 'role'], 'hidden-until-a-runway-end-is-chosen']]]
   }
-  if (!l.id.startsWith('ad-circuit-turn')) return l.filter
+  if (!l.id.startsWith('ad-circuit-turn')) return l.id.startsWith('ad-circuit-dirmarks') ? l.filter : ['all', l.filter, ['!=', ['get', 'shadow'], true]]      // a shadow copy of a line adds chevrons only, never a second dashed line or label
   if (!focus) return l.filter
   return ['all', l.filter, ['any', ['!=', ['get', 'aerodrome'], focus.aerodrome], ['!', ['has', 'rwys']],
     onEnd(focus.runway)]]

@@ -21,7 +21,8 @@ describe('aerodromeDetailsStyle', () => {
     const circuit = DETAIL_LAYERS.find(l => l.id === 'ad-circuit-chevrons')!      // the direction marks follow the choice; the lines themselves stay (see the ESME tests below)
     expect(JSON.stringify(layerFilter(circuit, f))).toContain('rw_06')
     const line = DETAIL_LAYERS.find(l => l.id === 'ad-circuit-line')!
-    expect(layerFilter(line, f)).toBe(line.filter)
+    expect(JSON.stringify(layerFilter(line, f))).not.toContain('rw_')      // the lines never narrow by runway (only a shadow copy is left out)
+    expect(JSON.stringify(layerFilter(line, f))).toContain('shadow')
     const fill = DETAIL_LAYERS.find(l => l.id === 'ad-details-fill')!
     expect(layerFilter(fill, f)).toBe(fill.filter)
     expect(JSON.stringify(layerFilter(circuit, null))).toContain('hidden-until-a-runway-end-is-chosen')      // tagged legs: no direction marks until an end is chosen
@@ -146,7 +147,7 @@ describe('reporting points of a club map: only for the relevant aerodrome', () =
     expect(JSON.stringify(layerFilter(icon, null, []))).toContain('"literal",[]')            // none relevant: nothing drawn
     expect(layerFilter(icon, null)).toEqual(icon.filter)                                       // no rule given: unchanged
     const circuit = DETAIL_LAYERS.find(l => l.id === CIRCUIT_LAYER_IDS[0])!
-    expect(layerFilter(circuit, null, ['ESTT'])).toEqual(circuit.filter)                       // circuits are not affected
+    expect(JSON.stringify(layerFilter(circuit, null, ['ESTT']))).not.toContain('ESTT')                       // circuits are not affected
   })
 })
 
@@ -354,5 +355,18 @@ describe('runway focus on a pattern drawn per runway number (ESME: legs named "F
 
   it('an aerodrome with no leg for the chosen end is unfocused', () => {
     expect(focusWithCircuits(data, { aerodrome: 'ESXX', runway: '30L' })).toBeNull()
+  })
+})
+
+describe('a shadow copy of a line (shared downwind for the other runway)', () => {
+  const mk = (name: string, shadow?: boolean) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: [[13, 55], [13.01, 55.01]] },
+    properties: { icao: 'ESME', kind: 'circuit_leg', name, rwys: '|12R|', ...(shadow ? { shadow: true } : {}) } })
+  const data = buildDetailsMapData(parseAerodromeDetails({ type: 'FeatureCollection', features: [mk('Downwind'), mk('Downwind', true)] })!.features, []) as { features: Feature[] }
+  const count = (prefix: string) => data.features.filter(f => DETAIL_LAYERS.filter(l => l.id.startsWith(prefix)).some(l => evalFilter(layerFilter(l, { aerodrome: 'ESME', runway: '12R' }), f) === true)).length
+
+  it('adds chevrons but no second line or label (two dashed copies fill each other\'s gaps and look solid)', () => {
+    expect(count('ad-circuit-line')).toBe(1)
+    expect(count('ad-circuit-label')).toBe(1)
+    expect(count('ad-circuit-chevrons')).toBe(2)
   })
 })
