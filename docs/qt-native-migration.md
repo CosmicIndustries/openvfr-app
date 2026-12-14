@@ -10,6 +10,24 @@ The initial delivery target is Linux ARM64 on the ROCK 5B. The application
 architecture should remain suitable for later Android, iOS, Windows, and
 macOS builds where the required Qt and MapLibre dependencies are supported.
 
+## Renderer selection
+
+The native client pins MapLibre Native Qt commit
+`399311ee6389c32240cc8bcaae7ad751749de1bb` (upstream 4.0 development line).
+This is not a stable release; it is pinned by immutable commit so builds do not
+silently track upstream changes.
+
+The stable 3.0 Qt QML integration documents only the OpenGL backend and does
+not document the PMTiles protocol needed by the current OpenVFR style. The
+pinned 4.0 development line updates the MapLibre Native core and includes
+Vulkan/Metal/OpenGL backend support and PMTiles integration. This is why the
+migration target uses the pinned 4.0 code rather than the 3.0 release.
+
+On the ROCK 5B, build Vulkan first and test the Mali-G610/Panfrost path. Build
+the OpenGL configuration as a fallback. The application asks the compiled
+MapLibre Qt library which renderer it uses and selects the corresponding Qt
+Quick graphics API. Hardware support is not assumed until tested on-device.
+
 ## Preserve
 
 - Hono API routes and their authentication / authorization behavior.
@@ -54,11 +72,12 @@ PostgREST contract.
 
 ### 0. Native renderer and toolchain gate
 
-- Build and run the Qt Quick + MapLibre Native shell on Linux ARM64.
-- Verify the actual Mali-G610/Panfrost OpenGL path, not only software rendering.
+- Build the pinned MapLibre Native Qt dependency for Linux ARM64.
+- Build both Vulkan and OpenGL configurations where the target toolchain allows.
+- Validate the actual Mali-G610/Panfrost renderer, not only software rendering.
 - Verify map pan/zoom, style load, attribution, network failure behavior and
   sustained rendering.
-- Record Qt, Mesa, MapLibre Qt, compiler and device versions in the test log.
+- Record Qt, Mesa, MapLibre Qt/core commit, compiler and device versions.
 
 Exit gate: native map launches and renders on the ROCK 5B without WebEngine,
 Chromium, Firefox, or MapLibre GL JS.
@@ -66,10 +85,12 @@ Chromium, Firefox, or MapLibre GL JS.
 ### 1. Data and map foundation
 
 - Port tile-manifest parsing and content/version validation.
-- Reproduce the OpenVFR basemap style and source/layer identifiers.
+- Use native PMTiles support for the existing per-country basemap, landuse,
+  hillshade and contour archives.
+- Reproduce the OpenVFR style, source IDs, layer ordering and attribution.
 - Add authenticated tile-key injection without exposing credentials to QML.
-- Implement cancellable fetches, bounded concurrency, range requests,
-  cache validation, retry/backoff and structured diagnostics.
+- Implement bounded fetch concurrency, Range handling, cache validation,
+  retry/backoff and structured diagnostics.
 - Add a native GeoJSON/source/layer registry with deterministic ordering.
 
 Exit gate: the native map renders the existing OpenVFR basemap and core
@@ -81,8 +102,8 @@ Port aerodromes, runways, navaids, reporting points, airspace, obstacles,
 terrain, labels, selection, tap/hover behavior, altitude filtering, and
 layer visibility. Preserve feature IDs and source attribution.
 
-Exit gate: representative European datasets render and can be inspected
-without browser dependencies.
+Exit gate: representative datasets render and can be inspected without
+browser dependencies.
 
 ### 3. Planning and flight context
 
@@ -122,16 +143,17 @@ Only after parity and regression gates pass:
 
 ## Compatibility and risk controls
 
-- Stable MapLibre Native for Qt 3.x is the baseline. Its QML integration
-  currently requires OpenGL. The upstream 4.0 development line adds
-  Vulkan/Metal/OpenGL backends but is unreleased and not API-stable.
-- Qt 6.5 is the minimum supported by MapLibre Native for Qt 3.x. The target
-  OS package version must be checked; Debian Bookworm's packaged Qt may be
-  below this floor.
+- The selected MapLibre Qt 4.0 development commit is pinned. Do not change
+  that pin without updating the lock file, build instructions and validation.
+- Qt 6.5 or newer is required. The MapLibre Native core at the selected pin
+  requires CMake 3.25 or newer.
+- Vulkan is the first target backend on the ROCK 5B; OpenGL remains a fallback.
+  Do not claim Vulkan or hardware acceleration is active until verified from
+  the running native application.
+- PMTiles remains the authoritative archive format; do not convert the source
+  datasets into a duplicate raster/XYZ tile store just to avoid implementing
+  native integration.
 - No fallback to Qt WebEngine or MapLibre GL JS is part of the native target.
-- Do not switch the project-wide renderer to Vulkan until a pinned, released
-  MapLibre Qt version supports the QML integration and the ROCK 5B has passed
-  hardware tests.
 - Keep old clients until feature parity. Do not delete migrations, routes,
   schemas, or data pipeline code as part of the UI migration.
 - Keep third-party licenses and data-source attribution visible and auditable.
@@ -141,10 +163,12 @@ Only after parity and regression gates pass:
 - [x] Separate `migration/qt-native-client` branch created from
       `feature/us-environment-first-pass`.
 - [x] Initial Qt Quick / MapLibre Native shell authored.
+- [x] MapLibre Native Qt 4.0 development dependency pinned by commit.
+- [x] Native dependency build script added (Vulkan first, OpenGL fallback).
 - [x] Native migration boundaries and phased acceptance gates documented.
 - [ ] Qt/QMapLibre toolchain installed and version verified on ROCK 5B.
 - [ ] Native application compiled.
-- [ ] Mali-G610/Panfrost native rendering validated.
-- [ ] Existing OpenVFR basemap and tile manifest ported.
+- [ ] Mali-G610/Panfrost Vulkan or OpenGL rendering validated.
+- [ ] Existing OpenVFR style and tile manifest ported.
 - [ ] Aviation and flight workflows ported.
 - [ ] React clients at feature parity and retired.
