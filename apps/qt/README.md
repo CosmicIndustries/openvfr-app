@@ -18,8 +18,12 @@ contracts and services.
 
 ## Dependencies
 
-- Qt 6.5 or newer, including Qt Quick, Qt Quick Controls, Qt Location and Qt Positioning.
+- Qt 6.4 or newer, including Qt Quick, Qt Quick Controls, Qt Location and Qt Positioning.
 - CMake 3.21 or newer, Ninja and a C++17 compiler.
+
+The startup code uses a compiled QML resource URL so it remains compatible
+with Qt 6.4; the newer `QQmlApplicationEngine::loadFromModule()` API is not
+required.
 
 ## Build
 
