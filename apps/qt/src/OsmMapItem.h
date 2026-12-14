@@ -3,6 +3,7 @@
 #include <QCache>
 #include <QHash>
 #include <QNetworkAccessManager>
+#include <QMutex>
 #include <QQuickPaintedItem>
 #include <QSet>
 #include <QString>
@@ -45,6 +46,7 @@ signals:
     void statusChanged();
 
 private:
+    void scheduleTileRequest(const QString &key, int zoom, int x, int y);
     void requestTile(const QString &key, int zoom, int x, int y);
     void setErrorString(const QString &message);
     void updateCenterFromWorldPixels(double x, double y, double worldSize);
@@ -53,6 +55,8 @@ private:
     QNetworkDiskCache *m_diskCache = nullptr;
     QCache<QString, QImage> m_tiles;
     QSet<QString> m_inFlight;
+    QMutex m_scheduledMutex;
+    QSet<QString> m_scheduled;
     QHash<QString, qint64> m_failedUntil;
 
     double m_centerLatitude = 31.15;
