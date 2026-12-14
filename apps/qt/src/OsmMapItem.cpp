@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 constexpr double kTileSize = 256.0;
@@ -119,8 +120,13 @@ void OsmMapItem::updateCenterFromWorldPixels(double x, double y, double worldSiz
     if (worldSize <= 0.0)
         return;
 
-    const double longitude = (x / worldSize) * 360.0 - 180.0;
-    const double latitude = worldYToLatitude(y, worldSize);
+    double longitude = std::fmod((x / worldSize) * 360.0 + 180.0, 360.0);
+    if (longitude < 0.0)
+        longitude += 360.0;
+    longitude -= 180.0;
+
+    const double clampedY = qBound(0.0, y, worldSize);
+    const double latitude = worldYToLatitude(clampedY, worldSize);
 
     m_centerLongitude = longitude;
     m_centerLatitude = qBound(-kMaxMercatorLatitude, latitude, kMaxMercatorLatitude);
