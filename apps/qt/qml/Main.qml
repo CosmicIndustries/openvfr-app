@@ -1,9 +1,9 @@
-import QtQuick 6.5
-import QtQuick.Controls 6.5
-import QtQuick.Layouts 6.5
-import QtQuick.Window 6.5
-import QtLocation 6.5
-import QtPositioning 6.5
+import QtQuick 6.4
+import QtQuick.Controls 6.4
+import QtQuick.Layouts 6.4
+import QtQuick.Window 6.4
+import QtLocation 6.4
+import QtPositioning 6.4
 
 ApplicationWindow {
     id: window
