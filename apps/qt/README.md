@@ -1,31 +1,27 @@
 # OpenVFR Native Qt Client
 
-The native migration target is a Qt Quick/QML application using Qt Location's
-OpenStreetMap plugin. It does not embed a browser, WebEngine, Chromium,
-Firefox, MapLibre GL JS, or a native MapLibre dependency.
+The native migration target is a Qt Quick/QML application. Its starter map
+draws OpenStreetMap raster tiles directly through a native `QQuickPaintedItem`
+and Qt Network. It does not embed a browser, WebEngine, Chromium, Firefox,
+MapLibre GL JS, MapLibre Native, or depend on Qt Location.
 
 ## Current milestone
 
 The initial delivery target is Linux ARM64 on the ROCK 5B. The starter view
-validates Qt Quick, Qt Location's native OSM map item, map interaction, tile
-loading and attribution.
+validates Qt Quick rendering, OSM tile retrieval, pan/zoom interaction,
+HTTP disk caching and visible attribution.
 
-The map currently uses Qt Location's OSM provider. It is a base-map renderer
-smoke test, not the completed OpenVFR aviation map. Aerodromes, runways,
-navaids, airspace, obstacles, weather, NOTAMs, traffic, routes and terrain
-remain separate aviation layers to be ported from the existing OpenVFR data
-contracts and services.
+The map currently uses the public OSM standard raster tile service for this
+online smoke test. It is a base-map renderer, not the completed OpenVFR
+aviation map. Aerodromes, runways, navaids, airspace, obstacles, weather,
+NOTAMs, traffic, routes and terrain remain separate aviation layers to be
+ported from the existing OpenVFR data contracts and services.
 
 ## Dependencies
 
-- Qt 6.4 or newer, including Qt Quick, Qt Quick Controls, Qt Location and Qt Positioning. Qt Location is a separate Qt module; a Qt 6.4 core/QML installation alone is not sufficient.
+- Qt 6.4 or newer, including Qt Quick, Qt Quick Controls and Qt Network.
 - CMake 3.21 or newer, Ninja and a C++17 compiler.
-
-The startup code uses a compiled QML resource URL so it remains compatible
-with Qt 6.4; the newer `QQmlApplicationEngine::loadFromModule()` API is not
-required. Before building, confirm that the matching Qt 6 Location development
-package and QML plugin are installed for your distribution. Some Qt 6.4-based
-distributions ship Qt Location only for Qt 5, not Qt 6.
+- Qt Location and Qt Positioning are **not** required.
 
 ## Build
 
@@ -35,16 +31,17 @@ cmake --build build/qt --parallel 2
 ./build/qt/openvfr-qt
 ```
 
-The OSM plugin sends an application-specific User-Agent. Its disk and memory
-tile caches are configured in QML. Qt Location also supports a separately
-configured offline tile directory and custom tile providers.
+The map item requests only tiles intersecting the visible map viewport. It
+sends an application-specific User-Agent and uses Qt's HTTP disk cache with
+a 512 MiB maximum. HTTP cache metadata is left to Qt's network cache; the
+application does not issue cache-bypass headers or tile-prefetch requests.
 
 **Important OSM tile-service restriction:** the public
 `tile.openstreetmap.org` servers prohibit bulk downloading and offline
-prefetch. A flight-ready offline package must use a self-hosted OSM-derived
+prefetch. The public service is used here only for interactive online map
+viewing. A flight-ready offline package must use a self-hosted OSM-derived
 tile service or a provider whose terms explicitly permit offline downloads.
-The Qt Location offline directory is a way to read a compliant local tile
-package; it is not permission to bulk-download the public OSM tile service.
+The online tile cache is not an offline-package download mechanism.
 
 ## Architecture boundary
 
