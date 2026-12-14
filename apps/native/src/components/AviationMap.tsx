@@ -3281,15 +3281,19 @@ export const AviationMap = React.memo(function AviationMap({
 
   // Fly to home airfield once when initialCenter first resolves (async ICAO lookup)
   const homeCenteredRef = useRef(false)
+  const gpsFlewRef = useRef(false)      // the first position fix already moved the camera (it wins over the home airfield, see below)
   useEffect(() => {
-    if (!initialCenter || homeCenteredRef.current) return
+    // Only once the style has loaded and the Camera exists: a flyTo issued before that is dropped silently, and the one-shot flag below would
+    // then never let it run again (the map stayed on the country-wide start view although the home airfield was known).
+    if (!initialCenter || homeCenteredRef.current || readyStage < 1 || !cameraRef.current) return
     homeCenteredRef.current = true
-    cameraRef.current?.flyTo({
+    if (gpsFlewRef.current) return
+    cameraRef.current.flyTo({
       center: initialCenter as [number, number],
       zoom:   initialZoom ?? 11,
       duration: 800,
     })
-  }, [initialCenter, initialZoom])
+  }, [initialCenter, initialZoom, readyStage])
 
   // A coordinate tapped in a NOTAM's text: mark it and bring the camera there.
   const [notamCoordFocus, setNotamCoordFocus] = useState<NotamCoordinateFocus | null>(getNotamCoordinateFocus())
@@ -3433,6 +3437,7 @@ export const AviationMap = React.memo(function AviationMap({
       if (box) cameraRef.current?.fitBounds([box[1], box[0], box[3], box[2]], { padding: { top: 80, bottom: 140, left: 40, right: 40 }, duration: 800 })
       return
     }
+    gpsFlewRef.current = true
     cameraRef.current?.flyTo({
       center:   [gpsPosition.lng, gpsPosition.lat],
       zoom:     11,
