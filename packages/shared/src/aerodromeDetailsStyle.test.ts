@@ -205,7 +205,7 @@ describe('direction marks for a loop flown both ways', () => {
     expect(JSON.stringify(layerFilter(spec, null))).toContain('hidden-until-a-runway-end-is-chosen')
     const f = JSON.stringify(layerFilter(spec, { aerodrome: 'ESTT', runway: '03' }))
     expect(f).toContain('"ESTT"')
-    expect(f).toContain('|03|')
+    expect(f).toContain('rw_03')
     expect(f).not.toContain('hidden-until-a-runway-end-is-chosen')
     // every comparison in these filters has an expression as its first operand (the new filter syntax), never two plain values
     const bare = (x: unknown): boolean => Array.isArray(x) && ((x[0] === '==' && x.length === 3 && !Array.isArray(x[1])) || x.some(bare))

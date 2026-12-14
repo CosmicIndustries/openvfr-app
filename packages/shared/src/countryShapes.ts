@@ -92,9 +92,10 @@ export function countriesWithin(lat: number, lng: number, km: number): string[] 
 }
 
 /** The country nearest to the point within `maxKm` (the containing one at 0), null when none is that close. */
-export function nearestCountry(lat: number, lng: number, maxKm: number): string | null {
+export function nearestCountry(lat: number, lng: number, maxKm: number, only?: readonly string[]): string | null {
   let best: string | null = null, bestKm = maxKm
   for (const p of parts()) {
+    if (only && !only.includes(p.cc)) continue
     if (!boxNear(p, lng, lat, bestKm)) continue
     const d = distKm(p, lng, lat)
     if (d === 0) return p.cc

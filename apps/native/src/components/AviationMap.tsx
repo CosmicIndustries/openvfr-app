@@ -3427,7 +3427,7 @@ export const AviationMap = React.memo(function AviationMap({
     // instead (the home airfield was already flown to, see above); the position button still goes there on request. The
     // simulator always wins: its position is wherever the sim puts it.
     const served = getServedCountries()   // empty = not known yet (manifest): then centre on the position as before
-    if (!simJustActivated && !simActive && served.length > 0 && !countriesForPoint(gpsPosition.lat, gpsPosition.lng).some(cc => served.includes(cc))) {
+    if (!simJustActivated && !simActive && served.length > 0 && !countriesForPoint(gpsPosition.lat, gpsPosition.lng, served).some(cc => served.includes(cc))) {
       const box = initialCenter ? undefined : EUROPEAN_REGIONS.find(r => r.code === homeCountry())?.bbox   // [s, w, n, e]
       if (box) cameraRef.current?.fitBounds([box[1], box[0], box[3], box[2]], { padding: { top: 80, bottom: 140, left: 40, right: 40 }, duration: 800 })
       return

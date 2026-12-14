@@ -66,11 +66,12 @@ function boundsOf(code: string): readonly LonLatBounds[] {
   return b
 }
 
-/** Countries a point counts for: within POINT_MARGIN_KM, or over the sea the nearest within OFFSHORE_NEAREST_KM. */
-export function countriesForPoint(lat: number, lng: number): string[] {
+/** Countries a point counts for: within POINT_MARGIN_KM, or over the sea the nearest within OFFSHORE_NEAREST_KM
+ *  (of `served` when given, so an unserved coast never shadows a served neighbour). */
+export function countriesForPoint(lat: number, lng: number, served?: readonly string[]): string[] {
   const near = countriesWithin(lat, lng, POINT_MARGIN_KM)
   if (near.length > 0) return near
-  const nearest = nearestCountry(lat, lng, OFFSHORE_NEAREST_KM)
+  const nearest = nearestCountry(lat, lng, OFFSHORE_NEAREST_KM, served)
   return nearest ? [nearest] : []
 }
 
@@ -83,11 +84,11 @@ function intersectsView(code: string, v: LonLatBounds, margin: number): boolean 
 // are kept.
 let _routeKey = ''
 let _routeCountries: string[] = []
-function routePointCountries(route: readonly { lat: number; lng: number }[]): string[] {
-  const key = route.map(p => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join('|')
+function routePointCountries(route: readonly { lat: number; lng: number }[], served: readonly string[]): string[] {
+  const key = served.join(',') + ';' + route.map(p => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`).join('|')
   if (key === _routeKey) return _routeCountries
   const out = new Set<string>()
-  for (const p of samplesAlongRoute(route, LEG_STEP_KM)) for (const c of countriesForPoint(p.lat, p.lng)) out.add(c)
+  for (const p of samplesAlongRoute(route, LEG_STEP_KM)) for (const c of countriesForPoint(p.lat, p.lng, served)) out.add(c)
   _routeKey = key
   _routeCountries = [...out]
   return _routeCountries
@@ -109,8 +110,8 @@ export function countriesInScope(input: ScopeInput): string[] {
   const served = [...new Set(input.served.map((c) => c.toLowerCase()))]
   const out = new Set<string>()
   if (input.home && served.includes(input.home)) out.add(input.home)
-  const touched = new Set(routePointCountries(input.route ?? []))
-  if (input.position) for (const c of countriesForPoint(input.position.lat, input.position.lng)) touched.add(c)
+  const touched = new Set(routePointCountries(input.route ?? [], served))
+  if (input.position) for (const c of countriesForPoint(input.position.lat, input.position.lng, served)) touched.add(c)
   for (const c of served) {
     if (out.has(c)) continue
     if (touched.has(c)) { out.add(c); continue }

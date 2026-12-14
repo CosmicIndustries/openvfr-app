@@ -63,9 +63,6 @@ const CLOUD_COVER_LABEL: Record<ParsedCloudLayer['cover'], string> = {
   OVC: 'Overcast',
 }
 
-/** "38m ago" / "2h 05m ago" freshness readout for an observation time (age since observation).
- *  Returns null for a future/unresolvable timestamp rather than showing a
- *  nonsensical negative age. */
 /** Oldest wind a pilot may be shown as "the wind" for a runway choice. A METAR is issued every 30-60 min, so past 2 h
  *  updates were missed; the model's `current` block renews every 15 min, so past 1 h it is not current. Beyond this the
  *  apps show the age and withhold the runway recommendation, wind gauges and favoured-runway cues. */
@@ -82,6 +79,9 @@ export function staleWindInfo(
   return { ageLabel: fmtObsAge(obsMs ?? null, nowMs) }
 }
 
+/** "38m ago" / "2h 05m ago" freshness readout for an observation time (age since observation).
+ *  Returns null for a future/unresolvable timestamp rather than showing a
+ *  nonsensical negative age. */
 export function fmtObsAge(obsMs: number | null, nowMs = Date.now()): string | null {
   if (obsMs == null) return null
   const deltaMin = Math.round((nowMs - obsMs) / 60_000)
