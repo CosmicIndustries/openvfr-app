@@ -129,7 +129,7 @@ export const DETAIL_LAYERS: readonly DetailLayerSpec[] = [
     filter: ['all', LINE, IS_CIRCUIT, ['==', ['get', 'role'], 'turn']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     // orientation only (a direction, no surveyed path): visibly fainter than a drawn circuit
-    paint: { 'line-color': CIRCUIT_COLOR, 'line-width': CIRCUIT_WIDTH, 'line-opacity': ['case', ['get', 'pending'], 0.45, 0.6] } },
+    paint: { 'line-color': CIRCUIT_COLOR, 'line-width': CIRCUIT_WIDTH, 'line-opacity': ['case', ['==', ['get', 'standard'], true], 0.28, ['get', 'pending'], 0.45, 0.6] } },
   // chevrons along drawn legs, unless the pattern is flown both ways (its label names both runway directions)
   { id: 'ad-circuit-chevrons', type: 'symbol', group: 'circuits', minzoom: DIRECTION_ZOOM,
     filter: ['all', LINE, IS_CIRCUIT, DRAWN, ['!=', ['get', 'oneWay'], false]],

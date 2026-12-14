@@ -31,7 +31,8 @@ describe('aerodromeDetailsStyle', () => {
       runways: [{ designator: '12/30', thresholds: [{ designator: '12', lat: 55.851489, lon: 13.325088 },
         { designator: '30', lat: 55.846665, lon: 13.334574 }] }] } }
     const fc = buildDetailsMapData([], [ad])
-    expect(fc.features.map(f => f.properties.role)).toEqual(['turn', 'turn', 'label'])
+    expect(fc.features.map(f => f.properties.role)).toEqual(['turn', 'turn', 'label', 'turn', 'turn', 'label'])      // 12 as stated, then 30 as the faint standard
+    expect(fc.features.filter(f => f.properties.role === 'label').map(f => [f.properties.name, f.properties.standard])).toEqual([['RWY 12 LH', undefined], ['RWY 30 LH · standard', true]])
     expect(fc.features.every(f => f.properties.label === '')).toBe(true)
     expect(fc.features.find(f => f.properties.role === 'label')!.properties.clabel).toBe('12 LH')
     expect(circuitLabel('RWY 06 RH · RWY 24 LH')).toBe('06 RH · 24 LH')

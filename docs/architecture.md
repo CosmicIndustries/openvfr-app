@@ -543,6 +543,7 @@ of the take-off runway, 0.15 NM straight on, then a quarter turn (radius 0.18 NM
 circuit side, labelled "RWY 06 RH" (aircraft categories named only when the
 circuit is not for everyone: "RWY 30 RH · gliders"). It says what the source
 says ("after take-off, turn right") and never suggests a pattern size or shape.
+A runway end no circuit row states, at an aerodrome that publishes a circuit for ordinary aircraft and where no drawn leg covers that end (ESME 06), gets the ICAO standard: a left-hand arrow drawn fainter and labelled "RWY 06 LH · standard", so it is never read as published (`standard: true`).
 A circuit's runway is found by designator, then without an L/R/C suffix ("12R"
 where the runway data says "12"); where an asphalt runway and a grass strip share
 a designator, glider circuits go to the grass strip and all others to the paved

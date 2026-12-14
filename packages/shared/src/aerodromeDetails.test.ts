@@ -87,7 +87,7 @@ describe('circuitTurnArrow', () => {
     expect(fs).toHaveLength(6)                                          // arc + head + label each
     expect(fs.every(f => f.properties.schematic && f.properties.pending && f.properties.aerodrome === 'ESME')).toBe(true)
     expect(fs.filter(f => f.properties.role === 'label').map(f => f.properties.rwys)).toEqual(['|12|', '|30|'])
-    expect(names(schematicCircuitFeatures([ad('ESME', [C('30', 'right', 'glider')])], new Set()))).toEqual(['RWY 30 RH · gliders'])
+    expect(names(schematicCircuitFeatures([ad('ESME', [C('30', 'right', 'glider')])], new Set()))).toEqual(['RWY 30 RH · gliders'])      // only a glider circuit is published: no standard arrow for ordinary aircraft
 
     // "12R"/"30R" in the AIP where the runway data says "12/30" and "12/30 GRASS": gliders on the grass strip
     const thr = (lat: number) => [{ designator: '12', lat, lon: 12.85 }, { designator: '30', lat: lat - 0.005, lon: 12.87 }]
@@ -114,9 +114,9 @@ describe('circuitTurnArrow', () => {
     const leg = (rwys?: string) => ({ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates: [[13, 55], [13.01, 55.01]] },
       properties: { aerodrome: 'ESME', kind: 'circuit_leg' as const, name: 'Final', ...(rwys ? { rwys } : {}) } }) as unknown as Parameters<typeof drawnRunwayNumbers>[0][number]
     const names = (d: ReturnType<typeof drawnRunwayNumbers>) => schematicCircuitFeatures([esme], d).filter(f => f.properties.role === 'label').map(f => f.properties.name)
-    expect(names(drawnRunwayNumbers([leg('|12L|12R|'), leg('|30L|30R|'), leg()]))).toEqual(['RWY 24 RH'])      // 12 and 30 are drawn; the untagged leg covers nothing
+    expect(names(drawnRunwayNumbers([leg('|12L|12R|'), leg('|30L|30R|'), leg()]))).toEqual(['RWY 24 RH', 'RWY 06 LH \u00b7 standard'])      // 12 and 30 are drawn; the untagged leg covers nothing; 06 is stated nowhere: the faint standard
     expect(names(drawnRunwayNumbers([leg()]))).toEqual([])                                                      // legs with no tag at all: the drawing covers everything, as before
-    expect(names(drawnRunwayNumbers([])).sort()).toEqual(['RWY 12 LH', 'RWY 24 RH', 'RWY 30 RH'])           // nothing drawn: every stated end
+    expect(names(drawnRunwayNumbers([])).sort()).toEqual(['RWY 06 LH \u00b7 standard', 'RWY 12 LH', 'RWY 24 RH', 'RWY 30 RH'])           // nothing drawn: every stated end
   })
 })
 

@@ -131,6 +131,8 @@ export interface DetailProps {
   pending: boolean
   /** Drawn from the circuit direction, not from a published outline (a turn arrow, see circuitTurnArrow). */
   schematic?: boolean
+  /** A turn arrow for the ICAO standard (left-hand) at an end no source states: drawn fainter, labelled "standard". */
+  standard?: boolean
   /** Holding: the orbit flown there (left = counter-clockwise). */
   direction?: 'left' | 'right'
   /** Parts of a turn arrow: the curved line with its head ('turn'), or the point its label sits on ('label'). */
@@ -398,7 +400,7 @@ export function runwayEndsOf(runways: readonly RunwayLike[]): string[] {
 
 /**
  * What the circuit note says is NOT stated: the runway ends with no published circuit (for light aircraft: a circuit only for heavy aircraft does not count), when at least one circuit is published at
- * the aerodrome. Without any published circuit there is no note (the block is not shown). A direction nobody published is never drawn: the standard is only named.
+ * the aerodrome. Without any published circuit there is no note (the block is not shown). The map draws the standard (left-hand) for such an end as a faint arrow labelled "standard" (schematicCircuitFeatures); the note still names it.
  */
 export function unstatedCircuitEnds(i: Pick<LocalInfo, 'circuits' | 'runwayEnds'>): string[] {
   const stated = new Set(i.circuits.filter(isDrawnCircuit).map(c => c.runway.toUpperCase().replace(/^RWY\s*/, '').replace(/[LRC]$/, '').trim()))
@@ -708,6 +710,19 @@ export function schematicCircuitFeatures(
     }
     const pending = info.provenance['circuits']?.review === 'pending'
     const provenance = info.provenance['circuits'] ? { provenance: info.provenance['circuits'] } : {}
+    // Ends no circuit row states (ESME 06, when 12, 24 and 30 are published): the ICAO standard, left-hand, drawn fainter and labelled "standard" so it is never read as published.
+    // Only at an aerodrome that publishes some circuit, and not where drawn legs already cover the end.
+    const std: { arrow: TurnArrow }[] = []
+    const seen = new Set<string>()
+    const general = info.circuits.some(c => isDrawnCircuit(c) && (!c.aircraft || c.aircraft === 'powered'))      // some circuit for ordinary aircraft is published here
+    for (const end of general ? unstatedCircuitEnds(info) : []) {
+      const n = end.slice(0, 2)
+      if (seen.has(n) || covered?.has(n)) continue
+      const arrow = circuitTurnArrow(runways, { runway: end, direction: 'left', altitude_ft: null, altitude_ref: null, aircraft: null })
+      if (!arrow) continue
+      seen.add(n)
+      std.push({ arrow })
+    }
     for (const g of groups.values()) {
       const name = [`RWY ${g.arrow.designator} ${SIDE[g.direction]}`, g.forAll ? null : [...g.groups].map(id => GROUP_LABEL[id]).join(', ')]
         .filter(Boolean).join(' · ')
@@ -718,6 +733,13 @@ export function schematicCircuitFeatures(
       out.push({ type: 'Feature', geometry: g.arrow.arc, properties: { ...base, role: 'turn' } })
       out.push({ type: 'Feature', geometry: g.arrow.head, properties: { ...base, role: 'turn' } })
       out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: g.arrow.label }, properties: { ...base, role: 'label' } })
+    }
+    for (const { arrow } of std) {
+      const base = { aerodrome: id, kind: 'circuit_leg' as const, name: `RWY ${arrow.designator} LH \u00b7 standard`, remarks: null, floor: null, ceiling: null,
+        approximate: true, accuracy_m: null, pending: false, schematic: true, standard: true, rwys: `|${arrow.designator}|` }
+      out.push({ type: 'Feature', geometry: arrow.arc, properties: { ...base, role: 'turn' } })
+      out.push({ type: 'Feature', geometry: arrow.head, properties: { ...base, role: 'turn' } })
+      out.push({ type: 'Feature', geometry: { type: 'Point', coordinates: arrow.label }, properties: { ...base, role: 'label' } })
     }
   }
   return out
