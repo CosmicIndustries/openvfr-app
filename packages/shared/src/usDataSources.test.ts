@@ -31,6 +31,13 @@ describe('US_DATA_SOURCES', () => {
     expect(alerts?.freshness?.expireAtValidityEnd).toBe(true)
   })
 
+  it('registers the implemented AWC PIREP feed with observation-time freshness', () => {
+    const pirep = getUSDataSource('noaa.awc.pirep')
+    expect(pirep?.refreshMode).toBe('poll')
+    expect(pirep?.pollIntervalMs).toBe(60_000)
+    expect(pirep?.freshness?.anchor).toBe('observedAtMs')
+  })
+
   it('registers the AWC advisory feeds with product-specific expiry policies', () => {
     const sigmet = getUSDataSource('noaa.awc.sigmet')
     const gairmet = getUSDataSource('noaa.awc.gairmet')
