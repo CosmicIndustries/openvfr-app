@@ -46,6 +46,17 @@ export interface USAviationAdvisoryFeedStatus {
   lastError: string | null
 }
 
+export interface USAviationAdvisoryFeedStatus {
+  sourceId: string
+  state: 'starting' | 'fresh' | 'stale' | 'unavailable'
+  recordCount: number
+  lastAttemptAtMs: number | null
+  lastSuccessAtMs: number | null
+  sourceUpdatedAtMs: number | null
+  nextRefreshAtMs: number | null
+  lastError: string | null
+}
+
 export interface USAviationAdvisoryFeedOptions {
   fetchImpl?: typeof fetch
   now?: () => number
