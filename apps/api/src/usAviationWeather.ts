@@ -269,13 +269,206 @@ function bodyAsText(bytes: Uint8Array): string {
   // Some HTTP clients transparently decompress Content-Encoding:gzip, while
   // the static .gz cache may also be served as a raw gzip object.
   if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    const { gunzipSync } = requireZlib()
     return gunzipSync(bytes).toString('utf8')
   }
   return new TextDecoder().decode(bytes)
 }
 
-function requireZlib(): typeof import('node:zlib') {
-  // Kept as a function only to make the gzip branch explicit in this module.
-  return require('node:zlib') as typeof import('node:zlib')
+
+export interface USMetarFeedOptions extends USMetarCacheOptions {
+  staleAfterPollMs?: number
+}
+
+export class USMetarFeed {
+  private readonly fetchImpl: typeof fetch
+  private readonly now: () => number
+  private readonly userAgent: string
+  private readonly url: string
+  private readonly pollIntervalMs: number
+  private readonly timeoutMs: number
+  private readonly staleAfterPollMs: number
+  private records: USMetarRecord[] = []
+  private lastAttemptAtMs: number | null = null
+  private lastSuccessAtMs: number | null = null
+  private sourceUpdatedAtMs: number | null = null
+  private nextRefreshAtMs: number | null = null
+  private lastError: string | null = null
+  private etag: string | null = null
+  private lastModified: string | null = null
+  private failures = 0
+  private inFlight: Promise<void> | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private started = false
+
+  constructor(options: USMetarFeedOptions = {}) {
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.now = options.now ?? Date.now
+    this.userAgent = options.userAgent ??
+      'OpenVFR/0.1 (+https://github.com/CosmicIndustries/openvfr-app)'
+    this.url = options.url ?? URL
+    this.pollIntervalMs = Math.max(60_000, options.pollIntervalMs ?? DEFAULT_POLL_MS)
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.staleAfterPollMs = options.staleAfterPollMs ?? 3 * this.pollIntervalMs
+  }
+
+  async refresh(): Promise<void> {
+    if (this.inFlight) return this.inFlight
+
+    this.inFlight = this.refreshOnce().finally(() => {
+      this.inFlight = null
+    })
+    return this.inFlight
+  }
+
+  private async refreshOnce(): Promise<void> {
+    const attemptedAt = this.now()
+    this.lastAttemptAtMs = attemptedAt
+
+    const headers = new Headers({
+      'User-Agent': this.userAgent,
+      'Accept': 'text/csv, application/gzip;q=0.9, */*;q=0.1',
+    })
+    if (this.etag) headers.set('If-None-Match', this.etag)
+    if (this.lastModified) headers.set('If-Modified-Since', this.lastModified)
+
+    try {
+      const response = await this.fetchImpl(this.url, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      })
+
+      if (response.status === 304) {
+        this.lastSuccessAtMs = this.now()
+        this.lastError = null
+        this.failures = 0
+        this.nextRefreshAtMs = this.lastSuccessAtMs + this.cacheAwareInterval(response)
+        return
+      }
+
+      if (!response.ok) {
+        throw new Error(`AWC METAR cache HTTP ${response.status}`)
+      }
+
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (bytes.byteLength === 0 || bytes.byteLength > 32 * 1024 * 1024) {
+        throw new Error(`AWC METAR cache size outside accepted bounds (${bytes.byteLength} bytes)`)
+      }
+
+      const retrievedAtMs = this.now()
+      const lastModified = response.headers.get('last-modified')
+      const sourceUpdatedAtMs = lastModified ? Date.parse(lastModified) : null
+      const parsedSourceUpdatedAtMs = sourceUpdatedAtMs !== null && Number.isFinite(sourceUpdatedAtMs)
+        ? sourceUpdatedAtMs
+        : null
+      const parsed = parseUSMetarCacheCsv(
+        bodyAsText(bytes),
+        retrievedAtMs,
+        parsedSourceUpdatedAtMs,
+      )
+
+      if (parsed.length === 0) {
+        throw new Error('AWC METAR cache parsed successfully but contained no U.S. station observations')
+      }
+
+      // Replace the last good snapshot atomically only after complete parsing.
+      this.records = parsed
+      this.sourceUpdatedAtMs = parsedSourceUpdatedAtMs
+      this.lastSuccessAtMs = retrievedAtMs
+      this.lastError = null
+      this.failures = 0
+      this.etag = response.headers.get('etag') ?? this.etag
+      this.lastModified = lastModified ?? this.lastModified
+      this.nextRefreshAtMs = retrievedAtMs + this.cacheAwareInterval(response)
+    } catch (error) {
+      this.failures++
+      const message = error instanceof Error ? error.message : String(error)
+      this.lastError = message.slice(0, 300)
+      const backoff = Math.min(MAX_RETRY_MS, this.pollIntervalMs * (2 ** Math.min(this.failures - 1, 4)))
+      this.nextRefreshAtMs = this.now() + Math.max(this.pollIntervalMs, backoff)
+      console.error(`[us-awc] METAR refresh failed; keeping last good snapshot: ${this.lastError}`)
+    }
+  }
+
+  private cacheAwareInterval(response: Response): number {
+    const cacheControl = response.headers.get('cache-control') ?? ''
+    const match = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl)
+    if (!match) return this.pollIntervalMs
+    const maxAgeMs = Number(match[1]) * 1000
+    if (!Number.isFinite(maxAgeMs)) return this.pollIntervalMs
+    return Math.max(this.pollIntervalMs, Math.min(5 * 60_000, maxAgeMs))
+  }
+
+  start(): void {
+    if (this.started) return
+    this.started = true
+    void this.refresh().finally(() => this.scheduleNext())
+  }
+
+  stop(): void {
+    this.started = false
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.nextRefreshAtMs = null
+  }
+
+  private scheduleNext(): void {
+    if (!this.started) return
+    const due = this.nextRefreshAtMs ?? (this.now() + this.pollIntervalMs)
+    const delay = Math.max(1_000, due - this.now())
+    this.timer = setTimeout(() => {
+      this.timer = null
+      void this.refresh().finally(() => this.scheduleNext())
+    }, delay)
+    this.timer.unref?.()
+  }
+
+  getStatus(): USMetarFeedStatus {
+    const now = this.now()
+    const age = this.lastSuccessAtMs === null ? null : now - this.lastSuccessAtMs
+    const state: USMetarFeedStatus['state'] =
+      this.lastSuccessAtMs === null
+        ? (this.lastError ? 'unavailable' : 'starting')
+        : age !== null && age <= this.staleAfterPollMs
+          ? 'fresh'
+          : 'stale'
+
+    return {
+      sourceId: SOURCE.id,
+      state,
+      recordCount: this.records.length,
+      lastAttemptAtMs: this.lastAttemptAtMs,
+      lastSuccessAtMs: this.lastSuccessAtMs,
+      sourceUpdatedAtMs: this.sourceUpdatedAtMs,
+      nextRefreshAtMs: this.nextRefreshAtMs,
+      lastError: this.lastError,
+    }
+  }
+
+  getRecords(options: {
+    bbox?: readonly [number, number, number, number]
+    limit?: number
+    nowMs?: number
+  } = {}): USMetarRecordWithFreshness[] {
+    const [south, west, north, east] = options.bbox ?? [-90, -180, 90, 180]
+    const limit = Math.max(1, Math.min(15_000, Math.floor(options.limit ?? 10_000)))
+    const nowMs = options.nowMs ?? this.now()
+
+    const selected = this.records.filter((record) => {
+      const { latitude, longitude } = record.payload
+      return latitude >= south && latitude <= north && longitude >= west && longitude <= east
+    }).slice(0, limit)
+
+    return selected.map((record) => ({
+      record,
+      freshness: assessLiveDataFreshness(record, US_METAR_FRESHNESS_POLICY, nowMs),
+    }))
+  }
+}
+
+/** One shared national poller per API process. */
+export const usMetarFeed = new USMetarFeed()
+
+export function startUsAviationWeatherPoller(): void {
+  usMetarFeed.start()
 }
