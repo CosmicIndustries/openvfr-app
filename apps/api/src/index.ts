@@ -62,6 +62,7 @@ import { createBriefingService, parseRouteInput, parseDepartureTime, BriefingInp
 import { setOpenMeteoFetch } from '@open-vfr/shared/openMeteo'
 import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
+import { startUsAviationWeatherPoller, usMetarFeed } from './usAviationWeather'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -792,6 +793,64 @@ async function fetchWxUpstream(icao: string): Promise<WxUpstreamResult> {
 
 const wxCache = createWeatherCache({ fetchUpstream: fetchWxUpstream })
 
+// ---------------------------------------------------------------------------
+// U.S. national METAR snapshot — GET /api/us/metars
+//
+// One API-process poller fetches the AWC bulk cache once per minute (not one
+// upstream request per station or client). Each item carries its observation
+// time separately from fetch time and a product-specific freshness assessment.
+// Optional bbox order is south,west,north,east. No bbox returns all U.S.
+// states/territories represented in the AWC cache.
+// ---------------------------------------------------------------------------
+function parseUSMetarBbox(raw: string | undefined): [number, number, number, number] | null | 'invalid' {
+  if (!raw) return null
+  const values = raw.split(',').map((value) => Number(value.trim()))
+  if (
+    values.length !== 4 ||
+    !values.every(Number.isFinite) ||
+    values[0]! < -90 || values[0]! > 90 ||
+    values[2]! < -90 || values[2]! > 90 ||
+    values[1]! < -180 || values[1]! > 180 ||
+    values[3]! < -180 || values[3]! > 180 ||
+    values[0]! >= values[2]! ||
+    values[1]! >= values[3]!
+  ) return 'invalid'
+  return values as [number, number, number, number]
+}
+
+app.get('/api/us/metars/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usMetarFeed.getStatus())
+})
+
+app.get('/api/us/metars', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 15_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 15000.' }, 400)
+  }
+
+  const status = usMetarFeed.getStatus()
+  const records = usMetarFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (records.length === 0 && status.state !== 'fresh') {
+    return c.json({ status, records: [], error: 'U.S. METAR snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1041,4 +1100,5 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startTrafficPoller()
   startOgnRelay()
   startNotamPoller()
+  startUsAviationWeatherPoller()
 })
