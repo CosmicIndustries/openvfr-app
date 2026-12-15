@@ -156,8 +156,14 @@ Only after parity and regression gates pass:
 - [ ] OSM provider and graphics rendering validated on-device.
 - [ ] Compliant offline map provider selected and tested.
 - [x] U.S. authoritative data-source inventory and normalized freshness/provenance contract drafted.
-- [ ] U.S. FAA aeronautical static datasets ingested and mapped to native layers.
-- [ ] U.S. live weather, NOTAM, airspace-activation, radar, satellite and hazard feeds ingested.
+- [x] NOAA AWC METAR/SPECI and TAF ingestion, normalized timestamps, freshness state and authenticated API endpoints.
+- [x] NOAA AWC SIGMET, G-AIRMET, CWA and Alaska AIRMET ingestion and authenticated API endpoints.
+- [x] NOAA AWC regional PIREP/AIREP ingestion with partial-coverage health and authenticated API endpoints.
+- [x] NWS national active-alert ingestion with geometry/validity preservation and authenticated API endpoints.
+- [x] NOAA MRMS radar and GOES GeoColor viewport image proxies with scan-time metadata.
+- [ ] U.S. FAA NASR/CIFP/chart/DDOF static datasets ingested.
+- [ ] FAA NMS NOTAM/TFR and SUA schedules integrated (subject to approvals/credentials).
+- [ ] U.S. data feeds rendered as native Qt aviation/weather/environment overlays.
 - [ ] OpenVFR aviation layers and tile manifest ported.
 - [ ] Aviation and flight workflows ported.
 - [ ] React clients at feature parity and retired.
