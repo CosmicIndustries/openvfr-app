@@ -63,7 +63,7 @@ const SOURCE = {
   id: 'noaa.nws.active-alerts',
   agency: 'National Oceanic and Atmospheric Administration / National Weather Service',
   product: 'National active alerts GeoJSON',
-  url: 'https://api.weather.gov/alerts/active?status=actual&message_type=alert,update',
+  url: 'https://api.weather.gov/alerts/active',
   license: 'U.S. Government public data; preserve source attribution',
   attribution: 'NOAA / National Weather Service',
 } as const
