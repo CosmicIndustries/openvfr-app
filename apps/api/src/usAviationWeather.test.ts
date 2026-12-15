@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCsvRows, parseUSMetarCacheCsv } from './usAviationWeather'
+import { parseCsvRows, parseUSMetarCacheCsv, USMetarFeed } from './usAviationWeather'
 
 const retrievedAt = Date.UTC(2026, 11, 15, 13, 0, 0)
 
@@ -45,4 +45,73 @@ test('unknown or invalid source times are rejected, not replaced with retrieval 
 test('malformed CSV headers and unterminated quotes fail closed', () => {
   assert.throws(() => parseUSMetarCacheCsv('raw_text,other\na,b', retrievedAt), /header/)
   assert.throws(() => parseCsvRows('a,b\n1,"unterminated'), /unterminated/)
+})
+
+
+const awcCsv = [
+  'raw_text,station_id,observation_time,latitude,longitude,temp_c,dewpoint_c,wind_dir_degrees,wind_speed_kt,wind_gust_kt,visibility_statute_mi,altim_in_hg,sea_level_pressure_mb,wx_string,sky_cover,cloud_base_ft_agl,sky_cover,cloud_base_ft_agl,flight_category,elevation_m,metar_type',
+  '"KBQK 151255Z 18010KT 10SM SCT025 BKN040 21/18 A3000",KBQK,2026-12-15T12:55:00Z,31.26,-81.47,21,18,180,10,,10,30.00,1015,,SCT,2500,BKN,4000,VFR,7,METAR',
+].join('\r\n')
+
+test('shared AWC poller loads one national snapshot and reuses validators', async () => {
+  let now = retrievedAt
+  const requests: RequestInit[] = []
+  let fetchCount = 0
+  const feed = new USMetarFeed({
+    now: () => now,
+    fetchImpl: async (_input, init) => {
+      requests.push(init ?? {})
+      fetchCount++
+      if (fetchCount === 1) {
+        return new Response(awcCsv, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv',
+            'Cache-Control': 'max-age=60',
+            'ETag': '"awc-snapshot-1"',
+            'Last-Modified': new Date(now - 60_000).toUTCString(),
+          },
+        })
+      }
+      return new Response(null, {
+        status: 304,
+        headers: { 'Cache-Control': 'max-age=60' },
+      })
+    },
+    pollIntervalMs: 60_000,
+  })
+
+  await feed.refresh()
+  const first = feed.getStatus()
+  assert.equal(first.state, 'fresh')
+  assert.equal(first.recordCount, 1)
+  assert.equal(feed.getRecords()[0]?.record.payload.stationId, 'KBQK')
+
+  now += 60_000
+  await feed.refresh()
+  assert.equal(fetchCount, 2)
+  const secondHeaders = new Headers(requests[1]?.headers)
+  assert.equal(secondHeaders.get('if-none-match'), '"awc-snapshot-1"')
+  assert.equal(feed.getStatus().recordCount, 1)
+  assert.equal(feed.getStatus().lastSuccessAtMs, now)
+})
+
+test('a failed refresh keeps the last good snapshot and reports the failure', async () => {
+  let fail = false
+  const feed = new USMetarFeed({
+    now: () => retrievedAt,
+    fetchImpl: async () => fail
+      ? new Response('upstream error', { status: 503 })
+      : new Response(awcCsv, { status: 200 }),
+  })
+
+  await feed.refresh()
+  fail = true
+  await feed.refresh()
+
+  const status = feed.getStatus()
+  assert.equal(status.state, 'fresh')
+  assert.equal(status.recordCount, 1)
+  assert.match(status.lastError ?? '', /503/)
+  assert.equal(feed.getRecords()[0]?.record.payload.stationId, 'KBQK')
 })
