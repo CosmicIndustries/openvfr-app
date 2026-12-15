@@ -80,6 +80,31 @@ All timestamps are UTC epoch milliseconds. Unknown remains null; never fill an a
 
 The starting thresholds are UI policy, not guarantees from the agencies. Tune them per feed after ingesting real samples and record the feed's last successful poll, upstream timestamp, failures and backoff.
 
+## Implemented ingestion adapters
+
+### NOAA AWC national METAR/SPECI snapshot
+
+The first live U.S. adapter is implemented in `apps/api/src/usAviationWeather.ts`.
+
+- Upstream: `https://aviationweather.gov/data/cache/metars.cache.csv.gz`.
+- Polling: one shared API-process poller, with a 60-second minimum interval, conditional `ETag` / `If-Modified-Since` requests, request timeout and bounded retry backoff.
+- Scope: U.S. states and inhabited territories. The cache is worldwide; station identifier family and approximate U.S. geographic bounds are both checked so nearby Canadian/Mexican stations are not accidentally added.
+- Deduplication: one latest observation per station ID.
+- Normalized fields: station ID, coordinates, raw METAR, observation time, temperature (°C), dewpoint (°C), wind direction/speed/gust (degrees/kt), visibility (statute miles), altimeter (inHg), sea-level pressure (hPa), weather string, flight category, cloud layers (cover + ft AGL), and elevation (ft MSL).
+- Time handling: each report keeps its AWC observation time; the HTTP cache's Last-Modified time and local retrieval time remain separate. Missing or timezone-naive observation times are discarded, not replaced with download time.
+- Failover: a failed or malformed refresh never replaces the last good snapshot. Feed status separately reports starting/fresh/stale/unavailable; each METAR independently receives fresh/aging/stale/unknown status using its observation time.
+- API: authenticated `GET /api/us/metars` returns the snapshot. Optional `?bbox=south,west,north,east` filters the response; `?limit=` is bounded to 15,000. Authenticated `GET /api/us/metars/status` exposes feed health and poll timestamps.
+- The new endpoint is **not yet drawn as a Qt map overlay**. Native rendering and client-side refresh are the next integration step.
+
+The API server's normal Better Auth session/database setup still applies. This feed does not require an AWC API key, but the existing Hono API process still requires its configured PostgreSQL `DATABASE_URL`.
+
+Run the API unit tests and typecheck without starting the API or needing a database:
+
+```sh
+corepack pnpm@12.23.0 --filter api test
+corepack pnpm@12.23.0 --filter api typecheck
+```
+
 ## U.S. rollout order
 
 1. **Flight-critical core:** NASR airports/runways/frequencies/navaids/airspace; daily DDOF; AWC METAR/TAF/PIREPs/SIGMET/G-AIRMET/CWA; NMS NOTAM/TFR; SUA schedule when credentials are available.
