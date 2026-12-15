@@ -24,9 +24,7 @@ qt_add_executable(openvfr-qt
     src/OsmMapItem.h
 )
 
-# The generated QML type-registration source includes OsmMapItem.h by name.
-# Add its source directory to the target include path so that generated code
-# and the map implementation resolve the same header.
+# The C++ map item and main.cpp include headers from this directory.
 target_include_directories(openvfr-qt PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
