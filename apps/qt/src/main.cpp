@@ -1,8 +1,11 @@
+#include "OsmMapItem.h"
+
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QCoreApplication>
 #include <QLoggingCategory>
 #include <QUrl>
+#include <QtQml/qqml.h>
 
 int main(int argc, char *argv[])
 {
@@ -16,6 +19,11 @@ int main(int argc, char *argv[])
                        "qt.positioning.*.debug=false")
     );
 
+    // Explicit registration keeps the C++ type available on Qt 6.4 without
+    // relying on generated QML-module self-registration behavior.
+    qmlRegisterType<OsmMapItem>(
+        "Cosmic.OpenVFR.Native", 1, 0, "OsmMap");
+
     QQmlApplicationEngine engine;
     QObject::connect(
         &engine,
@@ -25,7 +33,6 @@ int main(int argc, char *argv[])
         Qt::QueuedConnection
     );
 
-    // Load from the compiled QML resource tree. This works on Qt 6.4.
     engine.load(QUrl(QStringLiteral("qrc:/Cosmic/OpenVFR/qml/Main.qml")));
     return app.exec();
 }
