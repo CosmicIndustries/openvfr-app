@@ -7,7 +7,7 @@ import {
   type LiveDataSource,
 } from '@open-vfr/shared/liveData'
 
-export type USAviationAdvisoryKind = 'SIGMET' | 'G-AIRMET' | 'CWA'
+export type USAviationAdvisoryKind = 'SIGMET' | 'G-AIRMET' | 'CWA' | 'AIRMET'
 
 export type USAviationAdvisoryGeometry =
   | { type: 'Polygon'; coordinates: number[][][] }
@@ -76,10 +76,10 @@ export const US_AVIATION_ADVISORY_SPECS: Record<USAviationAdvisoryKind, USAviati
       id: 'noaa.awc.sigmet',
       agency: 'NOAA / National Weather Service Aviation Weather Center',
       product: 'Current domestic SIGMETs',
-      url: 'https://aviationweather.gov/api/data/airsigmet?types=sigmet&format=geojson',
+      url: 'https://aviationweather.gov/api/data/airsigmet?format=geojson',
       attribution: 'NOAA/NWS Aviation Weather Center',
     },
-    url: 'https://aviationweather.gov/api/data/airsigmet?types=sigmet&format=geojson',
+    url: 'https://aviationweather.gov/api/data/airsigmet?format=geojson',
     freshness: {
       anchor: 'issuedAtMs',
       freshForMs: 60 * minute,
@@ -105,6 +105,24 @@ export const US_AVIATION_ADVISORY_SPECS: Record<USAviationAdvisoryKind, USAviati
       expireAtValidityEnd: true,
     },
     pollIntervalMs: minute,
+  },
+  AIRMET: {
+    kind: 'AIRMET',
+    source: {
+      id: 'noaa.awc.alaska-airmet',
+      agency: 'NOAA / National Weather Service Aviation Weather Center',
+      product: 'Current Alaska AIRMETs',
+      url: 'https://aviationweather.gov/api/data/airmet?format=geojson',
+      attribution: 'NOAA/NWS Aviation Weather Center',
+    },
+    url: 'https://aviationweather.gov/api/data/airmet?format=geojson',
+    freshness: {
+      anchor: 'issuedAtMs',
+      freshForMs: 2 * 60 * minute,
+      staleAfterMs: 8 * 60 * minute,
+      expireAtValidityEnd: true,
+    },
+    pollIntervalMs: 5 * minute,
   },
   CWA: {
     kind: 'CWA',
@@ -481,9 +499,11 @@ export class USAviationAdvisoryFeed {
 export const usSigmetFeed = new USAviationAdvisoryFeed(US_AVIATION_ADVISORY_SPECS.SIGMET)
 export const usGAirmetFeed = new USAviationAdvisoryFeed(US_AVIATION_ADVISORY_SPECS['G-AIRMET'])
 export const usCwaFeed = new USAviationAdvisoryFeed(US_AVIATION_ADVISORY_SPECS.CWA)
+export const usAlaskaAirmetFeed = new USAviationAdvisoryFeed(US_AVIATION_ADVISORY_SPECS.AIRMET)
 
 export function startUSAWCAviationAdvisoryPollers(): void {
   usSigmetFeed.start()
   usGAirmetFeed.start()
   usCwaFeed.start()
+  usAlaskaAirmetFeed.start()
 }
