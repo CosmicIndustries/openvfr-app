@@ -116,6 +116,7 @@ FAA's public SWIFT Cloud Distribution Service data is marked **not for operation
 | Alaska AIRMET | NOAA AWC API/product | Product-specific | Issue time plus validity |
 | CWA | NOAA AWC | Product-specific; short-lived | Issue time plus validity |
 | TCF | NOAA AWC | Issued approximately every two hours | Issue time plus valid period |
+| PIREP / AIREP | NOAA AWC Data API, queried by bounded regional GeoJSON windows | 12 region requests per refresh, 60-second minimum | Observation time; expose region-level completeness and staleness |
 | General forecasts, observations, alerts | NWS API | Event/product/cache-driven | Source issue/update and validity |
 | Radar composite | NOAA MRMS | Product scan cadence, commonly five minutes | Scan/product time |
 | Individual radar volumes | NEXRAD Level II/III | Per site and volume | Volume start/end and product time |
@@ -135,6 +136,8 @@ AWC explicitly recommends using its complete cache files for large datasets rath
 | Coastal observations | NOAA CO-OPS | Station/product cadence | Preserve datum and preliminary/verified status |
 | Air quality / smoke context | EPA AirNow | Hourly product cadence | Environmental context; not a ceiling/visibility substitute |
 | Earthquakes | USGS ComCat | Summary feeds update every minute | Event data can be revised; preserve review/update status |
+
+Four AWC aviation-advisory feeds (SIGMET, CONUS G-AIRMET, CWA, and Alaska AIRMET) now have a shared geometry/time-preserving adapter. The Alaska AIRMET remains a separate regional product; it is not combined with CONUS G-AIRMETs.
 
 Detailed URLs, access notes, and provider documentation are in [U.S. live data sources](us-live-data-sources.md).
 
@@ -301,6 +304,10 @@ All data endpoints remain behind existing Better Auth session checks. The Qt cli
 | `GET /api/us/tafs/status` | TAF feed health |
 | `GET /api/us/alerts` | NWS active-alert snapshot |
 | `GET /api/us/alerts/status` | NWS alert feed health |
+| `GET /api/us/sigmets`, `/api/us/gairmets`, `/api/us/cwa`, `/api/us/ak-airmets` and corresponding `/status` paths | AWC aviation advisory snapshots and feed health |
+| `GET /api/us/pireps`, `/api/us/pireps/status` | Region-partitioned PIREP/AIREP snapshot and per-region poll health |
+| `GET /api/us/radar/mrms/status`, `/api/us/radar/mrms/image` | MRMS time metadata and authenticated viewport raster image |
+| `GET /api/us/satellite/goes-geocolor/status`, `/api/us/satellite/goes-geocolor/image` | Merged GOES GeoColor time metadata and authenticated viewport raster image |
 
 Spatial snapshot endpoints accept optional `bbox=south,west,north,east` and a bounded `limit`. The API must validate bounds and maximum result size before filtering/serializing.
 
@@ -455,7 +462,10 @@ These commands are verification steps; they are not evidence that the current br
 - [x] NOAA AWC national TAF XML cache parser, issue/validity handling and shared poller.
 - [x] Authenticated METAR and TAF snapshot/status endpoints.
 - [x] NWS active-alert GeoJSON parser, geometry/time preservation, shared poller and authenticated API endpoints.
-- [x] First-pass parser, freshness, feed-failure and registry tests authored.
+- [x] AWC SIGMET, G-AIRMET, CWA and Alaska AIRMET GeoJSON adapters and authenticated API routes.
+- [x] Region-partitioned PIREP/AIREP adapter with per-region health and authenticated API routes.
+- [x] MRMS radar and merged GOES GeoColor viewport image proxies with source scan timestamps and freshness metadata.
+- [x] First-pass parser, freshness, feed-failure, viewport-validation and registry tests authored.
 - [x] Native Qt OSM raster base-map item; the item uses Qt Quick + Qt Network and is separate from WebEngine/MapLibre.
 
 ### Designed but not yet complete
@@ -465,23 +475,22 @@ These commands are verification steps; they are not evidence that the current br
 - [ ] Persist normalized snapshots and feed health across process restarts.
 - [ ] Add a multi-instance poller lease before horizontal scaling.
 - [ ] Render METAR, TAF and NWS alert overlays in the Qt map.
-- [ ] Implement PIREP/AIREP, SIGMET, G-AIRMET, CWA and TCF adapters and API routes.
+- [ ] Add NWS alert, AWC advisory, PIREP and raster imagery overlays to the native map.
 - [ ] Implement FAA NASR, DDOF, chart and CIFP ingestion.
 - [ ] Obtain/verify FAA NMS and SUA Gateway access before implementing those live feeds.
-- [ ] Add radar, GOES, fire, terrain, hydrography and environmental layers.
+- [ ] Add fire, terrain, hydrography, coastal, air-quality and earthquake data layers.
 - [ ] Implement incremental sync/spatial filtering for high-volume traffic and raster products.
 - [ ] Add compliant offline tile and aviation-data packages.
 - [ ] Complete native feature parity before retiring web/React Native clients.
 
 ### Recommended immediate order
 
-1. Validate the existing METAR, TAF and NWS adapters with local tests and live sample payloads.
-2. Add native METAR/TAF/NWS overlays using a shared map projection and layer controller.
-3. Add AWC PIREP/AIREP, SIGMET and G-AIRMET adapters using their documented bulk cache formats.
-4. Ingest FAA NASR and daily obstacle data as versioned static datasets.
-5. Wire TFR/NOTAM and SUA after verifying the production access path and terms.
-6. Add MRMS/GOES and then the other environmental overlays.
-7. Persist snapshots, health, and source versions before adding more API replicas.
+1. Validate all implemented AWC, NWS, PIREP and raster adapters with local tests and live sample payloads.
+2. Add native METAR/TAF/PIREP/advisory/NWS overlays and MRMS/GOES raster layers using one shared map projection and layer controller.
+3. Ingest FAA NASR and daily obstacle data as versioned static datasets.
+4. Wire TFR/NOTAM and SUA after verifying the production access path and terms.
+5. Add fire, terrain, hydrography and other environmental layers.
+6. Persist snapshots, feed health and source versions before adding more API replicas.
 
 ## 13. Primary source references
 
