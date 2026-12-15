@@ -1,0 +1,89 @@
+# U.S. live data coverage and ingestion plan
+
+## Goal and operating rule
+
+Build a U.S.-wide environmental and aviation picture from authoritative federal
+and interagency sources, with the freshest legal/available update cadence for
+each product. "Live" is product-specific: a satellite scan, a METAR, a NOTAM,
+a chart edition and a terrain model do not have the same update lifecycle.
+
+Every imported record must preserve its source, observed/issued/updated time,
+validity window and local retrieval time. All normalized timestamps are UTC
+epoch milliseconds. **Retrieval time must never be displayed as the observation
+time.** If the upstream observation time is missing, freshness is unknown; do
+not relabel it fresh just because the app downloaded it moments ago.
+
+This is supplemental situational awareness, not a certified source of
+navigation or regulatory compliance. Flight-critical content must remain
+cross-checkable against the current FAA publications, NOTAM briefing and
+weather products.
+
+## Source matrix
+
+| Layer | Primary authority / product | Best available cadence | Access and implementation notes |
+|---|---|---:|---|
+| Airports, runways, communications, frequencies, navaids, fixes, airways, class airspace | FAA 28-Day NASR Subscription (CSV, AIXM, shape) | 28-day effective cycle | Bulk authoritative baseline. Import by release/effective date; preserve FAA identifiers, datum, source record and cycle. NASR's published groups include airports, ATC, airways, airspace, fixes, frequencies, NAV and weather locations. [NASR subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/Aero_Data/NASR_Subscription/) |
+| IFR procedures and coded terminal/enroute data | FAA CIFP / ARINC 424 | 28 days | Raw ARINC data requires a real parser and data dictionary/spec compliance. Not a shortcut for VFR chart depiction. [CIFP](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/) |
+| VFR sectionals, TACs, helicopter charts and chart supplements | FAA digital visual charts / DAFD | 56 days | Georeferenced GeoTIFFs are available; retain edition/effective dates and chart legend. [VFR raster charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/) |
+| Known obstacles | FAA Daily Digital Obstacle File (DDOF) and daily change file | Daily | Prefer daily CSV/ZIP over the slower 56-day DOF. Retain accuracy code, height AGL/MSL, lighting, marking, ID and source issue date. [Daily DOF](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/DailyDOF/) |
+| Obstacle construction notices | FAA weekly construction notices | Weekly | Merge as provisional/new construction notices; do not pretend a proposed obstacle is a verified completed obstacle. [Obstacle data](https://www.faa.gov/air_traffic/flight_info/aeronav/obst_data/) |
+| NOTAMs and TFRs | FAA NOTAM Management Service (NMS) distribution API | Near real time, subject to FAA distribution limits | API access must be requested from FAA (7-AWA-NAIMES@faa.gov). Credentials, data rights and production rate limits must be confirmed from the granted integration docs. Use one shared poller/cache, not one upstream call per app user. [FAA NMS access](https://www.faa.gov/about/initiatives/notam) |
+| Special-use airspace schedules / MTR reservations | FAA SUA Schedule Data Gateway | Once per minute | Registered access required. Includes scheduled activations for the next 24 hours; treat schedule as a schedule, not proof the airspace is currently active. [SUA Gateway format](https://sua.faa.gov/ops/docs/suagwDataFmt.html) |
+| Aviation observations, forecasts and advisories | NOAA Aviation Weather Center Data API | Cache products refreshed about once per minute | METAR, TAF, PIREP/AIREP, SIGMET, G-AIRMET, CWA, TCF, airport/station info and related aviation products. Use bulk cache files for national feeds; respect the 100 requests/minute cap and send an application User-Agent. [AWC API](https://aviationweather.gov/data/api/) |
+| General forecasts, observations and hazard alerts | National Weather Service API | Event-/product-driven | `api.weather.gov` provides forecasts, observations and alerts. Respect response cache headers and provide a descriptive User-Agent/contact. [NWS API](https://www.weather.gov/documentation/services-web-api) |
+| National radar mosaic | NOAA/NWS MRMS base reflectivity image service | 5 minutes | Use as the national composite/raster layer; display scan time and mosaic age. [MRMS image service](https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer) |
+| Individual radar volumes | NEXRAD Level II / Level III | Per radar volume/product | Preserve radar site, volume start/end and product time. Larger raw volumes are best ingested regionally/on demand, not downloaded nationally on every client. [NCEI NEXRAD](https://www.ncei.noaa.gov/products/radar/next-generation-weather-radar) |
+| Satellite imagery and derived cloud/environment products | NOAA GOES-19 (East) and GOES-18 (West), ABI and GLM via NOAA Open Data Dissemination (NODD) | CONUS scans about every 5 minutes; selected mesoscale sectors can be much faster | Raw product files are open on public cloud buckets and appear as available. Decode NetCDF/NetCDF4/GeoTIFF with scan start/end metadata; create local, properly georeferenced raster tiles. A selected mesoscale sector is not national coverage. [GOES NODD](https://registry.opendata.aws/noaa-goes/) · [GOES scan modes](https://www.goes-r.gov/spacesegment/abi.html) |
+| Satellite fire detections | NASA FIRMS MODIS / VIIRS | Ultra-real-time under 60 seconds after overpass in much of U.S./Canada; NRT generally within 60 minutes | Requires a free FIRMS map key for API area queries. Detections are sensor pixels, not verified fire perimeters. RT/URT detections are later superseded or removed. [FIRMS API](https://firms.modaps.eosdis.nasa.gov/usfs/api/area/) |
+| Wildfire incidents and mapped perimeters | NIFC / IRWIN / WFIGS | Current incident service advertised at 15 minutes | Merge with FIRMS but keep distinct source types: detections, incident points and operational perimeters are different geometries and confidence levels. Perimeters may lag ground conditions. [NIFC open data](https://data-nifc.opendata.arcgis.com/) |
+| Terrain elevation | USGS 3DEP / National Map EPQS | Query on demand; source resolution varies spatially | 1 m lidar DEMs exist where covered; seamless 1/3 arc-second elsewhere. Preserve vertical datum and source/resolution. EPQS is interpolated, not a surveyed monument elevation. [EPQS API](https://epqs.nationalmap.gov/v1/docs) |
+| Rivers, lakes and hydrography | USGS 3D Hydrography Program (3DHP) | Web services updated quarterly | The current program is replacing legacy NHD products; use 3DHP services/products rather than designing new workflows around retired NHD maintenance. [3DHP data](https://www.usgs.gov/3d-hydrography-program/access-3dhp-data-products) |
+| Coastal water levels, winds, pressure and currents | NOAA CO-OPS Data API | Common observations at 6-minute intervals; some map products 15 minutes | Query only relevant stations/variables. Water levels require an explicit vertical datum; distinguish preliminary from verified data. [CO-OPS API](https://api.tidesandcurrents.noaa.gov/api/dev) |
+| Air quality / smoke context | EPA AirNow | Hourly observations and forecasts | API key required. Supplemental environmental context, not a direct aviation ceiling/visibility substitute. [AirNow API](https://docs.airnowapi.org/webservices/) |
+| Earthquakes | USGS ComCat GeoJSON summary feeds | Updated every minute | Low-cost national hazard overlay. Use event update time and review status; events can be revised or deleted. [USGS GeoJSON feeds](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php) |
+
+## FAA access gates and limits
+
+- NMS production API access is not anonymous public access. Request access, record the agreement/terms, and use the exact rate limits and delta/bootstrap rules issued with the credentials.
+- FAA's public SWIFT/SWIM cloud distribution contains digital NOTAM, special-activity airspace, weather, surveillance and flight/flow datasets, but the FAA explicitly marks SWIFT Cloud Distribution Service data **not for operational use**. It is useful for development/validation only unless a separate operational data agreement expressly permits the intended use. [SWIFT portal](https://portal.swim.faa.gov/) · [Getting SWIM access](https://www.faa.gov/air_traffic/technology/swim/products/get_connected)
+- SUA Gateway is a separate registration path; a minute-refreshed schedule is still not an ATC clearance or confirmed activation.
+- OpenSky/OGN traffic is useful supplemental coverage, but neither represents every aircraft or a guaranteed national surveillance picture. FAA SWIM surveillance/flight tracks require the applicable data access agreement.
+
+## Freshness and normalized representation
+
+Shared contract: `@open-vfr/shared/liveData`.
+
+For every record, retain:
+
+- `observedAtMs`: when the sensor/station/aircraft observation happened;
+- `issuedAtMs`: when the agency published/issued the report or forecast;
+- `sourceUpdatedAtMs`: source's modification timestamp, where supplied;
+- `validFromMs` / `validUntilMs`: operational/effective window;
+- `retrievedAtMs`: when OpenVFR fetched it;
+- stable source ID, source product, endpoint, attribution/licence and original ID.
+
+All timestamps are UTC epoch milliseconds. Unknown remains null; never fill an absent source time with `Date.now()`. Assess freshness at display time using a product-specific policy:
+
+| Product | Freshness anchor | Starting policy (tune with observed source behavior) |
+|---|---|---|
+| METAR / PIREP | observation time | Fresh 15 min; aging to 90 min; then stale |
+| TAF | issue time + valid window | retain until valid-until; show issue age separately |
+| SIGMET / G-AIRMET / CWA / TFR / NOTAM | validity window + source update | expire at valid-until/cancel; stale if the feed poller is behind |
+| MRMS / NEXRAD | scan/product time | fresh 10 min; stale after 20 min |
+| GOES ABI / GLM | scan end time | fresh 10 min; stale after 20 min |
+| ADS-B / OGN | position time, not response time | source-specific; position age shown per target |
+| NASR / CIFP / VFR chart | published/effective cycle | valid only for the applicable FAA cycle/edition |
+| Daily DOF | source release/update date | stale after the next missed daily refresh; DDOF age always visible |
+| FIRMS / fire incident | sensor detection time or incident update time | retain source age and fire status separately |
+| 3DEP / 3DHP | source dataset date/version | static/periodic; do not label it "live" |
+
+The starting thresholds are UI policy, not guarantees from the agencies. Tune them per feed after ingesting real samples and record the feed's last successful poll, upstream timestamp, failures and backoff.
+
+## U.S. rollout order
+
+1. **Flight-critical core:** NASR airports/runways/frequencies/navaids/airspace; daily DDOF; AWC METAR/TAF/PIREPs/SIGMET/G-AIRMET/CWA; NMS NOTAM/TFR; SUA schedule when credentials are available.
+2. **Live environment:** NWS alerts/observations/forecasts; MRMS radar; GOES ABI/GLM; FIRMS and NIFC incidents.
+3. **Terrain and environmental context:** 3DEP elevation, 3DHP hydrography, CO-OPS coastal observations, AirNow, USGS earthquakes.
+4. **Coverage improvement:** approved FAA SWIM feeds or other explicitly licensed surveillance providers; never present test-only SWIFT data as operational.
+
+Do not add U.S. to the European `SUPPORTED_REGION_CODES` / OpenFlightMaps pipeline. U.S. products have different authorities, release cadences and schemas; implement them as a parallel source family, then normalize to the shared feature/temporal contract.
