@@ -70,7 +70,7 @@ Exit gate: a native Qt map launches and renders on the ROCK 5B.
 - Add a U.S. source family alongside the European OpenFlightMaps country pipeline; do not represent the U.S. as an OpenFlightMaps country.
 - Ingest FAA NASR/CIFP/chart/obstacle products and live NOAA AWC/NWS, FAA NOTAM/SUA, radar, satellite, traffic and environmental feeds according to each source's permitted cadence.
 - Normalize provenance, observed/issued/updated times, validity windows, units, source attribution and staleness with `@open-vfr/shared/liveData`.
-- Keep source-specific access gates, terms, rate limits, and operational/non-operational restrictions explicit. See `docs/us-live-data-sources.md`.
+- Keep source-specific access gates, terms, rate limits, and operational/non-operational restrictions explicit. See `docs/us-live-data-sources.md` and the end-to-end architecture in `docs/us-data-pipeline-design.md`.
 - Select an OSM-derived tile provider or self-hosted tile source whose terms
   explicitly permit the required offline flight packages.
 - Implement native offline package indexing, bounded downloads, integrity
