@@ -63,6 +63,7 @@ import { setOpenMeteoFetch } from '@open-vfr/shared/openMeteo'
 import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
 import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
+import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -890,6 +891,45 @@ app.get('/api/us/tafs', async (c) => {
   return c.json({ status, count: records.length, records })
 })
 
+// ---------------------------------------------------------------------------
+// NWS national active alerts — GET /api/us/alerts
+//
+// This is a national alert collection (warnings, watches and advisories).
+// NWS alert polygons and issue/effective/onset/expiry timestamps are preserved.
+// ---------------------------------------------------------------------------
+app.get('/api/us/alerts/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(nwsAlertFeed.getStatus())
+})
+
+app.get('/api/us/alerts', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 3_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 5000.' }, 400)
+  }
+
+  const status = nwsAlertFeed.getStatus()
+  const records = nwsAlertFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (status.state !== 'fresh' && records.length === 0) {
+    return c.json({ status, count: 0, records, error: 'NWS active-alert snapshot is not available or is stale.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1141,4 +1181,5 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startNotamPoller()
   startUsAviationWeatherPoller()
   startUsTafPoller()
+  startNWSAlertPoller()
 })
