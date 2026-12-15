@@ -194,6 +194,7 @@
     "./uiTheme": "./src/uiTheme.ts",
     "./undoHistory": "./src/undoHistory.ts",
     "./units": "./src/units.ts",
+    "./usDataSources": "./src/usDataSources.ts",
     "./virtualRadarCalc": "./src/virtualRadarCalc.ts",
     "./voiceAlerts": "./src/voiceAlerts.ts",
     "./waterGlide": "./src/waterGlide.ts",
