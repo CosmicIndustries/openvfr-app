@@ -82,9 +82,9 @@ The starting thresholds are UI policy, not guarantees from the agencies. Tune th
 
 ## Implemented ingestion adapters
 
-### NOAA AWC national METAR/SPECI snapshot
+### NOAA AWC national METAR/SPECI and TAF snapshots
 
-The first live U.S. adapter is implemented in `apps/api/src/usAviationWeather.ts`.
+The first two live U.S. adapters are implemented in `apps/api/src/usAviationWeather.ts`. AWC currently documents the METAR CSV/XML and TAF XML cache files as complete datasets refreshed once per minute; polling uses these shared cache files instead of issuing one request per station. <Cite />
 
 - Upstream: `https://aviationweather.gov/data/cache/metars.cache.csv.gz`.
 - Polling: one shared API-process poller, with a 60-second minimum interval, conditional `ETag` / `If-Modified-Since` requests, request timeout and bounded retry backoff.
@@ -94,7 +94,11 @@ The first live U.S. adapter is implemented in `apps/api/src/usAviationWeather.ts
 - Time handling: each report keeps its AWC observation time; the HTTP cache's Last-Modified time and local retrieval time remain separate. Missing or timezone-naive observation times are discarded, not replaced with download time.
 - Failover: a failed or malformed refresh never replaces the last good snapshot. Feed status separately reports starting/fresh/stale/unavailable; each METAR independently receives fresh/aging/stale/unknown status using its observation time.
 - API: authenticated `GET /api/us/metars` returns the snapshot. Optional `?bbox=south,west,north,east` filters the response; `?limit=` is bounded to 15,000. Authenticated `GET /api/us/metars/status` exposes feed health and poll timestamps.
-- The new endpoint is **not yet drawn as a Qt map overlay**. Native rendering and client-side refresh are the next integration step.
+- TAF upstream: `https://aviationweather.gov/data/cache/tafs.cache.xml.gz`.
+- TAF records preserve raw forecast text, issue time, valid-from and valid-until timestamps. They are not assigned a fictitious observation time.
+- TAF freshness uses issue age plus the validity window: future-start forecasts are `not-yet-valid`; a report past valid-until is `expired`, even when the cache was freshly downloaded.
+- The authenticated API exposes `GET /api/us/tafs` and `GET /api/us/tafs/status`, with the same optional `bbox=south,west,north,east` and bounded limit pattern as METARs.
+- These endpoints are **not yet drawn as Qt map overlays**. Native rendering and client-side refresh are the next integration step.
 
 The API server's normal Better Auth session/database setup still applies. This feed does not require an AWC API key, but the existing Hono API process still requires its configured PostgreSQL `DATABASE_URL`.
 
