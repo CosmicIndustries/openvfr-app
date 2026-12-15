@@ -62,7 +62,7 @@ import { createBriefingService, parseRouteInput, parseDepartureTime, BriefingInp
 import { setOpenMeteoFetch } from '@open-vfr/shared/openMeteo'
 import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
-import { startUsAviationWeatherPoller, usMetarFeed } from './usAviationWeather'
+import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -851,6 +851,45 @@ app.get('/api/us/metars', async (c) => {
   return c.json({ status, count: records.length, records })
 })
 
+// ---------------------------------------------------------------------------
+// U.S. national TAF snapshot — GET /api/us/tafs
+//
+// TAF issue time and valid-from/to are distinct. The shared freshness assessor
+// returns not-yet-valid / expired independently of when this cache was fetched.
+// ---------------------------------------------------------------------------
+app.get('/api/us/tafs/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usTafFeed.getStatus())
+})
+
+app.get('/api/us/tafs', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 15_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 15000.' }, 400)
+  }
+
+  const status = usTafFeed.getStatus()
+  const records = usTafFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (records.length === 0 && status.state !== 'fresh') {
+    return c.json({ status, records: [], error: 'U.S. TAF snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1101,4 +1140,5 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startOgnRelay()
   startNotamPoller()
   startUsAviationWeatherPoller()
+  startUsTafPoller()
 })
