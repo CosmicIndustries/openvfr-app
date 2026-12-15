@@ -23,6 +23,14 @@ describe('US_DATA_SOURCES', () => {
     expect(metar?.freshness?.anchor).toBe('observedAtMs')
   })
 
+  it('registers the NWS national active-alert feed with expiry-aware freshness', () => {
+    const alerts = getUSDataSource('noaa.nws.active-alerts')
+    expect(alerts?.refreshMode).toBe('poll')
+    expect(alerts?.pollIntervalMs).toBe(60_000)
+    expect(alerts?.freshness?.anchor).toBe('issuedAtMs')
+    expect(alerts?.freshness?.expireAtValidityEnd).toBe(true)
+  })
+
   it('registers the implemented AWC TAF cache with validity-aware freshness', () => {
     const taf = getUSDataSource('noaa.awc.taf')
     expect(taf?.refreshMode).toBe('poll')
