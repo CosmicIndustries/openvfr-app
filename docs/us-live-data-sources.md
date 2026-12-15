@@ -121,18 +121,24 @@ The national NWS alert adapter is implemented in `apps/api/src/usNwsAlerts.ts`.
 - Authenticated API: `GET /api/us/alerts` and `GET /api/us/alerts/status`. Optional `bbox=south,west,north,east` filters by geometry envelope and `limit` is bounded to 5,000.
 - The endpoint is not yet rendered in the Qt map. It is a national alert stream, not a direct replacement for FAA NOTAMs, TFRs, or aviation-specific SIGMET/G-AIRMET products.
 
-### National Weather Service active alerts
+### NOAA AWC SIGMET, G-AIRMET and CWA advisories
 
-The national NWS alert adapter is implemented in `apps/api/src/usNwsAlerts.ts`.
+Three aviation hazard products are polled as independent GeoJSON feeds by
+`apps/api/src/usAviationAdvisories.ts`:
 
-- Upstream: `https://api.weather.gov/alerts/active` (GeoJSON).
-- Polling: one shared API-process poller at a 60-second minimum. NWS recommends no more frequent than 30-second polling; the adapter sends a descriptive User-Agent and honors HTTP cache headers / ETags.
-- Normalized fields: alert ID, event, headline, description, instructions, area description, severity, urgency, certainty, category, response, affected zones, SAME/UGC geocodes and original GeoJSON geometry.
-- Time handling: `sent` is the issue time; `effective` / `onset` define the valid start; `expires` / `ends` define the valid end. These remain distinct from local retrieval time.
-- Expired alerts are marked `expired` at the end of their validity window. Missing source timestamps remain unknown.
-- Authenticated API: `GET /api/us/alerts` and `GET /api/us/alerts/status`. Optional `bbox=south,west,north,east` filters by geometry envelope and `limit` is bounded to 5,000.
-- The feed is supplemental environmental hazard context, not a replacement for FAA NOTAM/TFR data or aviation-specific SIGMET/G-AIRMET products.
-- The endpoint is not yet rendered in the Qt map; native layer rendering is a separate integration step.
+- SIGMET: `/api/data/airsigmet?types=sigmet&format=geojson`, minimum one-minute poll.
+- G-AIRMET: `/api/data/gairmet?format=geojson`, minimum one-minute poll. Forecasts are time-specific snapshots issued at 3-hour intervals, with updates as needed.
+- CWA: `/api/data/cwa?format=geojson`, minimum five-minute poll. CWAs are short-duration regional advisories, valid up to two hours.
+
+Authenticated snapshots are exposed at `GET /api/us/sigmets`,
+`GET /api/us/gairmets`, and `GET /api/us/cwa`; each has a matching
+`/status` endpoint. Source properties and GeoJSON geometries are retained
+without flattening polygons or lines into points. Issue time, valid-from,
+valid-until, HTTP update time and local retrieval time are normalized
+separately. Empty feature collections are valid (no active product), while
+malformed responses preserve the last good snapshot.
+
+These feeds are ingested but are not yet rendered as native Qt map layers.
 
 ## U.S. rollout order
 
