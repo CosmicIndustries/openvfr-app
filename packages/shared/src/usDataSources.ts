@@ -383,6 +383,22 @@ export const US_DATA_SOURCES: readonly USDataSourceSpec[] = [
   },
   {
     source: {
+      id: 'noaa.nws.active-alerts',
+      agency: 'National Oceanic and Atmospheric Administration / National Weather Service',
+      product: 'National active alerts GeoJSON',
+      url: 'https://api.weather.gov/alerts/active?status=actual&message_type=alert,update',
+      license: 'U.S. Government public data; preserve source attribution',
+      attribution: 'NOAA / National Weather Service',
+    },
+    access: 'public',
+    refreshMode: 'poll',
+    pollIntervalMs: minute,
+    cadence: 'National active-alert index; NWS recommends no more frequent than 30-second polling',
+    use: 'environmental-context',
+    freshness: { anchor: 'issuedAtMs', freshForMs: 2 * hour, staleAfterMs: 12 * hour, expireAtValidityEnd: true },
+  },
+  {
+    source: {
       id: 'noaa.coops',
       agency: 'National Oceanic and Atmospheric Administration',
       product: 'Center for Operational Oceanographic Products and Services API',
