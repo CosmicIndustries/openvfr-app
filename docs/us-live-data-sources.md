@@ -121,6 +121,19 @@ The national NWS alert adapter is implemented in `apps/api/src/usNwsAlerts.ts`.
 - Authenticated API: `GET /api/us/alerts` and `GET /api/us/alerts/status`. Optional `bbox=south,west,north,east` filters by geometry envelope and `limit` is bounded to 5,000.
 - The endpoint is not yet rendered in the Qt map. It is a national alert stream, not a direct replacement for FAA NOTAMs, TFRs, or aviation-specific SIGMET/G-AIRMET products.
 
+### National Weather Service active alerts
+
+The national NWS alert adapter is implemented in `apps/api/src/usNwsAlerts.ts`.
+
+- Upstream: `https://api.weather.gov/alerts/active` (GeoJSON).
+- Polling: one shared API-process poller at a 60-second minimum. NWS recommends no more frequent than 30-second polling; the adapter sends a descriptive User-Agent and honors HTTP cache headers / ETags.
+- Normalized fields: alert ID, event, headline, description, instructions, area description, severity, urgency, certainty, category, response, affected zones, SAME/UGC geocodes and original GeoJSON geometry.
+- Time handling: `sent` is the issue time; `effective` / `onset` define the valid start; `expires` / `ends` define the valid end. These remain distinct from local retrieval time.
+- Expired alerts are marked `expired` at the end of their validity window. Missing source timestamps remain unknown.
+- Authenticated API: `GET /api/us/alerts` and `GET /api/us/alerts/status`. Optional `bbox=south,west,north,east` filters by geometry envelope and `limit` is bounded to 5,000.
+- The feed is supplemental environmental hazard context, not a replacement for FAA NOTAM/TFR data or aviation-specific SIGMET/G-AIRMET products.
+- The endpoint is not yet rendered in the Qt map; native layer rendering is a separate integration step.
+
 ## U.S. rollout order
 
 1. **Flight-critical core:** NASR airports/runways/frequencies/navaids/airspace; daily DDOF; AWC METAR/TAF/PIREPs/SIGMET/G-AIRMET/CWA; NMS NOTAM/TFR; SUA schedule when credentials are available.
