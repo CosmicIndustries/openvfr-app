@@ -84,8 +84,15 @@ const US_BOUNDS: readonly (readonly [number, number, number, number])[] = [
   [27.7, -179.0, 29.5, -177.0],    // Midway Atoll
 ]
 
-function inUSCoverage(latitude: number, longitude: number): boolean {
-  return US_BOUNDS.some(([south, west, north, east]) =>
+function isUSStationId(stationId: string): boolean {
+  // ICAO location-identifier families used by the states and U.S. territories.
+  // Geographic filtering below remains mandatory: a prefix alone is not enough.
+  return /^(?:K[A-Z0-9]{3}|P[A-Z0-9]{3}|T[IJ][A-Z0-9]{2}|PG[A-Z0-9]{2}|NS[A-Z0-9]{2})$/.test(stationId) ||
+    stationId === 'PMDY'
+}
+
+function inUSCoverage(stationId: string, latitude: number, longitude: number): boolean {
+  return isUSStationId(stationId) && US_BOUNDS.some(([south, west, north, east]) =>
     latitude >= south && latitude <= north && longitude >= west && longitude <= east)
 }
 
@@ -204,7 +211,7 @@ export function parseUSMetarCacheCsv(
       longitude === null ||
       latitude < -90 || latitude > 90 ||
       longitude < -180 || longitude > 180 ||
-      !inUSCoverage(latitude, longitude)
+      !inUSCoverage(stationId, latitude, longitude)
     ) continue
 
     const clouds: USMetarPayload['clouds'] = []
