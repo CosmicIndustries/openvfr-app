@@ -140,6 +140,21 @@ malformed responses preserve the last good snapshot.
 
 These feeds are ingested but are not yet rendered as native Qt map layers.
 
+### NOAA AWC PIREP / AIREP reports
+
+The U.S. PIREP/AIREP adapter is implemented in `apps/api/src/usPireps.ts`.
+
+- Upstream: AWC Data API PIREP GeoJSON endpoint, queried by regional bounding box with an age window.
+- Coverage: seven CONUS cells plus Alaska, Hawaii, Puerto Rico/U.S. Virgin Islands, Guam/Northern Mariana Islands, and American Samoa.
+- Polling: 12 regional requests per refresh, 60-second minimum cadence, within AWC's published 100-requests/minute service limit. Each region keeps its own ETag, Last-Modified, next-refresh time and last-good snapshot.
+- Freshness: observed time is the anchor (fresh up to 60 minutes, stale beyond three hours). AWC receipt time and local retrieval time remain separate.
+- Normalized fields include report type (UA/UUA/AIREP), raw observation, aircraft type, station/FIR, latitude/longitude, flight level (hundreds of feet), normalized altitude in feet, temperature °C, winds in degrees/knots, visibility in statute miles, weather string and the complete original properties object.
+- The API caps most responses at 400 records. A region returning 400 records is retained but marked partial/stale in the feed-health endpoint rather than being silently described as complete.
+- Authenticated endpoints: `GET /api/us/pireps` and `GET /api/us/pireps/status`. Optional `bbox=south,west,north,east`; maximum response limit 20,000.
+- PIREPs are pilot reports of actual encountered conditions; AIREPs are often routine/automated aircraft observations. A missing location or observation time is not manufactured; such records cannot be treated as map-positioned/fresh. See [AWC product guidance](https://aviationweather.gov/help/data/) and [PIREP format guidance](https://aviationweather.gov/help/pirep/).
+
+The endpoint is available to the API but is not yet drawn as a native Qt overlay.
+
 ## U.S. rollout order
 
 1. **Flight-critical core:** NASR airports/runways/frequencies/navaids/airspace; daily DDOF; AWC METAR/TAF/PIREPs/SIGMET/G-AIRMET/CWA; NMS NOTAM/TFR; SUA schedule when credentials are available.
