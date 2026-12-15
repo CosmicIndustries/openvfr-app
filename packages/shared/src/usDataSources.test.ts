@@ -18,7 +18,6 @@ describe('US_DATA_SOURCES', () => {
 
   it('registers the implemented national AWC METAR cache with observation-time freshness', () => {
     const metar = getUSDataSource('noaa.awc.metar')
-    assert
     expect(metar?.refreshMode).toBe('poll')
     expect(metar?.pollIntervalMs).toBe(60_000)
     expect(metar?.freshness?.anchor).toBe('observedAtMs')
