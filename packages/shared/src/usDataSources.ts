@@ -195,7 +195,7 @@ export const US_DATA_SOURCES: readonly USDataSourceSpec[] = [
       id: 'noaa.awc.sigmet',
       agency: 'National Oceanic and Atmospheric Administration',
       product: 'Current SIGMET bulk cache',
-      url: 'https://aviationweather.gov/api/data/airsigmet?types=sigmet&format=geojson',
+      url: 'https://aviationweather.gov/api/data/airsigmet?format=geojson',
       license: 'U.S. Government work; public domain under 17 U.S.C. § 105',
       attribution: 'NOAA/NWS Aviation Weather Center',
     },
