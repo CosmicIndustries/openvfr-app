@@ -21,7 +21,7 @@ export interface USRasterFeedMetadata {
   sourceUpdatedAtMs: number | null
   retrievedAtMs: number
   freshness: FreshnessAssessment
-  state: 'starting' | 'fresh' | 'aging' | 'stale' | 'unavailable'
+  state: 'starting' | 'fresh' | 'aging' | 'stale' | 'unavailable' | 'unknown'
   expectedCadence: string
   imageServerUrl: string
   lastError: string | null
