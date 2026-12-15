@@ -82,11 +82,21 @@ interface PirepRegionSpec {
   bbox: readonly [number, number, number, number]
 }
 
-/** Split coverage so a busy national snapshot cannot hit the API's per-response record cap. */
+/**
+ * Partition CONUS into eight cells to stay comfortably below AWC's 400-result
+ * per-query ceiling even during busy weather. Territories are separate query
+ * windows. Total steady-state traffic is 13 requests/minute, below AWC's
+ * published 100 requests/minute limit.
+ */
 export const US_PIREP_REGIONS: readonly PirepRegionSpec[] = [
-  { id: 'conus-west', bbox: [24.3, -125.0, 49.6, -105.0] },
-  { id: 'conus-central', bbox: [24.3, -105.0, 49.6, -90.0] },
-  { id: 'conus-east', bbox: [24.3, -90.0, 49.6, -66.4] },
+  { id: 'conus-nw', bbox: [36.0, -125.0, 49.6, -112.0] },
+  { id: 'conus-nc', bbox: [36.0, -112.0, 49.6, -99.0] },
+  { id: 'conus-ne', bbox: [36.0, -99.0, 49.6, -66.4] },
+  { id: 'conus-sw', bbox: [24.3, -125.0, 36.0, -112.0] },
+  { id: 'conus-sc', bbox: [24.3, -112.0, 36.0, -99.0] },
+  { id: 'conus-se', bbox: [24.3, -99.0, 36.0, -82.0] },
+  { id: 'conus-atlantic', bbox: [24.3, -82.0, 36.0, -66.4] },
+  { id: 'conus-florida', bbox: [24.3, -82.0, 31.0, -79.5] },
   { id: 'alaska', bbox: [51.0, -180.0, 72.0, -129.0] },
   { id: 'hawaii', bbox: [18.8, -161.2, 22.4, -154.5] },
   { id: 'puerto-rico-usvi', bbox: [17.4, -68.6, 18.7, -64.4] },
