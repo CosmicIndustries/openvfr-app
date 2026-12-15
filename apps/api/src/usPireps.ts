@@ -96,7 +96,6 @@ export const US_PIREP_REGIONS: readonly PirepRegionSpec[] = [
   { id: 'conus-sc', bbox: [24.3, -112.0, 36.0, -99.0] },
   { id: 'conus-se', bbox: [24.3, -99.0, 36.0, -82.0] },
   { id: 'conus-atlantic', bbox: [24.3, -82.0, 36.0, -66.4] },
-  { id: 'conus-florida', bbox: [24.3, -82.0, 31.0, -79.5] },
   { id: 'alaska', bbox: [51.0, -180.0, 72.0, -129.0] },
   { id: 'hawaii', bbox: [18.8, -161.2, 22.4, -154.5] },
   { id: 'puerto-rico-usvi', bbox: [17.4, -68.6, 18.7, -64.4] },
