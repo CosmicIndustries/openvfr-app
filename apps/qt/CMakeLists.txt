@@ -20,6 +20,8 @@ qt_standard_project_setup(REQUIRES 6.4)
 
 qt_add_executable(openvfr-qt
     src/main.cpp
+    src/OsmMapItem.cpp
+    src/OsmMapItem.h
 )
 
 # The generated QML type-registration source includes OsmMapItem.h by name.
@@ -33,9 +35,6 @@ qt_add_qml_module(openvfr-qt
     URI Cosmic.OpenVFR
     VERSION 1.0
     RESOURCE_PREFIX "/"
-    SOURCES
-        src/OsmMapItem.cpp
-        src/OsmMapItem.h
     QML_FILES
         qml/Main.qml
 )
