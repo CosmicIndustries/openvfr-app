@@ -244,7 +244,10 @@ export function parseUSMetarCacheCsv(
       flightCategory: ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(category)
         ? category as USMetarPayload['flightCategory']
         : null,
-      elevationFtMsl: (() => {\n        const elevationM = parseNumber(cell(row, indexes, 'elevation_m'))\n        return elevationM === null ? null : elevationM * 3.28084\n      })(),
+      elevationFtMsl: (() => {
+        const elevationM = parseNumber(cell(row, indexes, 'elevation_m'))
+        return elevationM === null ? null : elevationM * 3.28084
+      })(),
       clouds,
       metarType: cell(row, indexes, 'metar_type')?.trim() || null,
     }
