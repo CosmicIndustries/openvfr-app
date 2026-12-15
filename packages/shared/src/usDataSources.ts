@@ -144,6 +144,22 @@ export const US_DATA_SOURCES: readonly USDataSourceSpec[] = [
   },
   {
     source: {
+      id: 'noaa.awc.metar',
+      agency: 'National Oceanic and Atmospheric Administration',
+      product: 'Current U.S. METAR/SPECI bulk cache',
+      url: 'https://aviationweather.gov/data/cache/metars.cache.csv.gz',
+      license: 'U.S. Government work; public domain under 17 U.S.C. § 105',
+      attribution: 'NOAA/NWS Aviation Weather Center',
+    },
+    access: 'public',
+    refreshMode: 'poll',
+    pollIntervalMs: minute,
+    cadence: 'Bulk cache refreshed once per minute; each station report has its own observation time',
+    use: 'aviation-source',
+    freshness: { anchor: 'observedAtMs', freshForMs: 15 * minute, staleAfterMs: 90 * minute },
+  },
+  {
+    source: {
       id: 'noaa.nws',
       agency: 'National Oceanic and Atmospheric Administration',
       product: 'National Weather Service API',
