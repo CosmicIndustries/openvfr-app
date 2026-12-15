@@ -67,6 +67,10 @@ Exit gate: a native Qt map launches and renders on the ROCK 5B.
 ### 1. Data and map foundation
 
 - Port tile-manifest parsing and content/version validation.
+- Add a U.S. source family alongside the European OpenFlightMaps country pipeline; do not represent the U.S. as an OpenFlightMaps country.
+- Ingest FAA NASR/CIFP/chart/obstacle products and live NOAA AWC/NWS, FAA NOTAM/SUA, radar, satellite, traffic and environmental feeds according to each source's permitted cadence.
+- Normalize provenance, observed/issued/updated times, validity windows, units, source attribution and staleness with `@open-vfr/shared/liveData`.
+- Keep source-specific access gates, terms, rate limits, and operational/non-operational restrictions explicit. See `docs/us-live-data-sources.md`.
 - Select an OSM-derived tile provider or self-hosted tile source whose terms
   explicitly permit the required offline flight packages.
 - Implement native offline package indexing, bounded downloads, integrity
@@ -151,6 +155,9 @@ Only after parity and regression gates pass:
 - [ ] Qt toolchain compiled and version verified on ROCK 5B.
 - [ ] OSM provider and graphics rendering validated on-device.
 - [ ] Compliant offline map provider selected and tested.
+- [x] U.S. authoritative data-source inventory and normalized freshness/provenance contract drafted.
+- [ ] U.S. FAA aeronautical static datasets ingested and mapped to native layers.
+- [ ] U.S. live weather, NOTAM, airspace-activation, radar, satellite and hazard feeds ingested.
 - [ ] OpenVFR aviation layers and tile manifest ported.
 - [ ] Aviation and flight workflows ported.
 - [ ] React clients at feature parity and retired.
