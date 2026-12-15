@@ -23,6 +23,14 @@ describe('US_DATA_SOURCES', () => {
     expect(metar?.freshness?.anchor).toBe('observedAtMs')
   })
 
+  it('registers the implemented AWC TAF cache with validity-aware freshness', () => {
+    const taf = getUSDataSource('noaa.awc.taf')
+    expect(taf?.refreshMode).toBe('poll')
+    expect(taf?.pollIntervalMs).toBe(60_000)
+    expect(taf?.freshness?.anchor).toBe('issuedAtMs')
+    expect(taf?.freshness?.expireAtValidityEnd).toBe(true)
+  })
+
   it('keeps FAA SWIFT marked development-only', () => {
     expect(getUSDataSource('faa.swim.scds')?.use).toBe('development-only')
   })
