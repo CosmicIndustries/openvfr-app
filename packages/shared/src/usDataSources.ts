@@ -314,8 +314,8 @@ export const US_DATA_SOURCES: readonly USDataSourceSpec[] = [
     source: {
       id: 'noaa.goes',
       agency: 'National Oceanic and Atmospheric Administration',
-      product: 'GOES ABI / GLM via NOAA Open Data Dissemination',
-      url: 'https://registry.opendata.aws/noaa-goes/',
+      product: 'Merged GOES-East / GOES-West GeoColor latest imagery',
+      url: 'https://satellitemaps.nesdis.noaa.gov/arcgis/rest/services/Most_Recent_MERGEDGC/ImageServer',
       license: 'Public NOAA data; preserve attribution and do not imply endorsement',
       attribution: 'NOAA',
     },
