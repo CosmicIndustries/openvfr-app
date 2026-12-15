@@ -2,6 +2,8 @@
 
 ## Goal and operating rule
 
+For the end-to-end architecture, normalized schema, freshness lifecycle, API contracts, native map layers and release gates, see the [U.S. data pipeline design](us-data-pipeline-design.md).
+
 Build a U.S.-wide environmental and aviation picture from authoritative federal
 and interagency sources, with the freshest legal/available update cadence for
 each product. "Live" is product-specific: a satellite scan, a METAR, a NOTAM,
@@ -26,7 +28,7 @@ weather products.
 | Airports, runways, communications, frequencies, navaids, fixes, airways, class airspace | FAA 28-Day NASR Subscription (CSV, AIXM, shape) | 28-day effective cycle | Bulk authoritative baseline. Import by release/effective date; preserve FAA identifiers, datum, source record and cycle. NASR's published groups include airports, ATC, airways, airspace, fixes, frequencies, NAV and weather locations. [NASR subscription](https://www.faa.gov/air_traffic/flight_info/aeronav/Aero_Data/NASR_Subscription/) |
 | IFR procedures and coded terminal/enroute data | FAA CIFP / ARINC 424 | 28 days | Raw ARINC data requires a real parser and data dictionary/spec compliance. Not a shortcut for VFR chart depiction. [CIFP](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/cifp/) |
 | VFR sectionals, TACs, helicopter charts and chart supplements | FAA digital visual charts / DAFD | 56 days | Georeferenced GeoTIFFs are available; retain edition/effective dates and chart legend. [VFR raster charts](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/vfr/) |
-| Known obstacles | FAA Daily Digital Obstacle File (DDOF) and daily change file | Daily | Prefer daily CSV/ZIP over the slower 56-day DOF. Retain accuracy code, height AGL/MSL, lighting, marking, ID and source issue date. [Daily DOF](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/DailyDOF/) |
+| Known obstacles | FAA Daily Digital Obstacle File (DDOF) and daily change file | Daily | Prefer the daily zipped .dat DDOF and daily change file over the slower 56-day DOF. Retain accuracy code, height AGL/MSL, lighting, marking, ID and source issue date. [Daily DOF](https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/DailyDOF/) |
 | Obstacle construction notices | FAA weekly construction notices | Weekly | Merge as provisional/new construction notices; do not pretend a proposed obstacle is a verified completed obstacle. [Obstacle data](https://www.faa.gov/air_traffic/flight_info/aeronav/obst_data/) |
 | NOTAMs and TFRs | FAA NOTAM Management Service (NMS) distribution API; FAA active TFR list | Near real time | API access must be requested from FAA (7-AWA-NAIMES@faa.gov). Credentials, data rights and production rate limits must be confirmed from the granted integration docs. Use one shared poller/cache, not one upstream call per app user. FAA states the public active TFR list is updated in real time; use an approved machine interface rather than scraping a display page. [FAA NMS access](https://www.faa.gov/about/initiatives/notam) · [FAA TFR information](https://www.faa.gov/uas/getting_started/temporary_flight_restrictions) |
 | Special-use airspace schedules / MTR reservations | FAA SUA Schedule Data Gateway | Once per minute | Registered access required. Includes scheduled activations for the next 24 hours; treat schedule as a schedule, not proof the airspace is currently active. [SUA Gateway format](https://sua.faa.gov/ops/docs/suagwDataFmt.html) |
