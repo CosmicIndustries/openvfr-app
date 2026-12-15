@@ -315,9 +315,14 @@ export class USPirepFeed {
       } catch {
         throw new Error(`AWC PIREP ${region.spec.id} response is not valid JSON`)
       }
-      region.records = parseUSPirepGeoJson(json, retrievedAtMs, sourceUpdatedAtMs)
+      const parsed = parseUSPirepGeoJson(json, retrievedAtMs, sourceUpdatedAtMs)
+      region.records = parsed
       region.lastSuccessAtMs = retrievedAtMs
-      region.lastError = null
+      // AWC caps most queries at 400 records. Do not silently call a capped
+      // response complete; retain it but mark this geographic cell partial.
+      region.lastError = parsed.length >= 400
+        ? 'AWC returned the 400-record query ceiling; this cell may be truncated.'
+        : null
       region.failures = 0
       region.etag = response.headers.get('etag') ?? region.etag
       region.lastModified = lastModified ?? region.lastModified
@@ -370,7 +375,9 @@ export class USPirepFeed {
       const state: USPirepRegionStatus['state'] =
         region.lastSuccessAtMs === null
           ? (region.lastError ? 'unavailable' : 'starting')
-          : age !== null && age <= 3 * this.pollIntervalMs ? 'fresh' : 'stale'
+          : region.lastError || (age !== null && age > 3 * this.pollIntervalMs)
+            ? 'stale'
+            : 'fresh'
       return {
         id: region.spec.id,
         state,
@@ -381,6 +388,7 @@ export class USPirepFeed {
       }
     })
     const allFresh = regions.every((region) => region.state === 'fresh')
+    const allStarting = regions.every((region) => region.state === 'starting')
     const hasAnySuccess = regions.some((region) => region.lastSuccessAtMs !== null)
     const lastSuccessAtMs = this.regions.every((region) => region.lastSuccessAtMs !== null)
       ? Math.min(...this.regions.map((region) => region.lastSuccessAtMs!))
@@ -393,7 +401,7 @@ export class USPirepFeed {
 
     return {
       sourceId: SOURCE.id,
-      state: allFresh ? 'fresh' : hasAnySuccess ? 'stale' : 'unavailable',
+      state: allFresh ? 'fresh' : allStarting ? 'starting' : hasAnySuccess ? 'stale' : 'unavailable',
       recordCount: this.regions.reduce((total, region) => total + region.records.length, 0),
       regions,
       lastAttemptAtMs,
