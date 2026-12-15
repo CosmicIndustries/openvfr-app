@@ -123,12 +123,13 @@ The national NWS alert adapter is implemented in `apps/api/src/usNwsAlerts.ts`.
 
 ### NOAA AWC SIGMET, G-AIRMET and CWA advisories
 
-Three aviation hazard products are polled as independent GeoJSON feeds by
+Four aviation hazard products are polled as independent GeoJSON feeds by
 `apps/api/src/usAviationAdvisories.ts`:
 
 - SIGMET: `/api/data/airsigmet?types=sigmet&format=geojson`, minimum one-minute poll.
 - G-AIRMET: `/api/data/gairmet?format=geojson`, minimum one-minute poll. Forecasts are time-specific snapshots issued at 3-hour intervals, with updates as needed.
 - CWA: `/api/data/cwa?format=geojson`, minimum five-minute poll. CWAs are short-duration regional advisories, valid up to two hours.
+- Alaska AIRMET: `/api/data/airmet?format=geojson`, minimum five-minute poll; Alaska coverage only.
 
 Authenticated snapshots are exposed at `GET /api/us/sigmets`,
 `GET /api/us/gairmets`, and `GET /api/us/cwa`; each has a matching
@@ -139,6 +140,8 @@ separately. Empty feature collections are valid (no active product), while
 malformed responses preserve the last good snapshot.
 
 These feeds are ingested but are not yet rendered as native Qt map layers.
+
+- Alaska AIRMET: `/api/data/airmet?format=geojson`, separate Alaska-only source polled every five minutes; not combined with CONUS G-AIRMETs.
 
 ### NOAA AWC PIREP / AIREP reports
 
