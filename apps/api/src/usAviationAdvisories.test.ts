@@ -118,3 +118,30 @@ test('AWC advisory feed uses ETags and preserves last good data after failure', 
   assert.equal(feed.getStatus().recordCount, 1)
   assert.match(feed.getStatus().lastError ?? '', /503/)
 })
+
+
+test('Alaska AIRMET uses its own AWC source and regional product identity', () => {
+  const spec = US_AVIATION_ADVISORY_SPECS.AIRMET
+  assert.equal(spec.kind, 'AIRMET')
+  assert.equal(spec.source.id, 'noaa.awc.alaska-airmet')
+  assert.equal(spec.url, 'https://aviationweather.gov/api/data/airmet?format=geojson')
+
+  const records = parseUSAWCAviationAdvisories({
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      id: 'AK-AIRMET-1',
+      geometry: { type: 'Polygon', coordinates: [[[-151, 60], [-149, 60], [-149, 62], [-151, 60]]] },
+      properties: {
+        issueTime: '2026-12-15T18:00:00Z',
+        validTimeFrom: 1797357600,
+        validTimeTo: 1797372000,
+        hazard: 'ICE',
+        rawText: 'AIRMET ZULU FOR ICING VALID UNTIL 2200Z',
+      },
+    }],
+  }, spec, retrievedAt)
+
+  assert.equal(records.length, 1)
+  assert.equal(records[0]?.payload.kind, 'AIRMET')
+});
