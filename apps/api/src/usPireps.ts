@@ -83,7 +83,7 @@ interface PirepRegionSpec {
 }
 
 /**
- * Partition CONUS into eight cells to stay comfortably below AWC's 400-result
+ * Partition CONUS into seven cells to stay comfortably below AWC's 400-result
  * per-query ceiling even during busy weather. Territories are separate query
  * windows. Total steady-state traffic is 13 requests/minute, below AWC's
  * published 100 requests/minute limit.
@@ -181,7 +181,7 @@ export function parseUSPirepGeoJson(
         validUntilMs: null,
       },
       payload: {
-        reportType: textOrNull(properties.airepType ?? properties.reportType ?? properties.data),
+        reportType: textOrNull(properties.pirepType ?? properties.airepType ?? properties.reportType ?? properties.data),
         rawObservation,
         stationOrFirId: textOrNull(properties.icaoId ?? properties.fir),
         aircraftType: textOrNull(properties.acType ?? properties.aircraftType),
