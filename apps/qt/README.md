@@ -17,6 +17,13 @@ aviation map. Aerodromes, runways, navaids, airspace, obstacles, weather,
 NOTAMs, traffic, routes and terrain remain separate aviation layers to be
 ported from the existing OpenVFR data contracts and services.
 
+U.S. coverage uses a separate source family, not the European OpenFlightMaps
+country registry. See [`docs/us-live-data-sources.md`](../../docs/us-live-data-sources.md)
+for authoritative FAA, NOAA/NWS, USGS, NASA, NIFC and EPA feeds, access gates,
+refresh cadence and the shared `@open-vfr/shared/liveData` freshness contract.
+The catalog is an implementation plan: not all listed feeds are wired into
+the native UI yet.
+
 ## Dependencies
 
 - Qt 6.4 or newer, including Qt Quick, Qt Quick Controls and Qt Network.
