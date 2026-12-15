@@ -43,6 +43,7 @@ describe('US_DATA_SOURCES', () => {
     const gairmet = getUSDataSource('noaa.awc.gairmet')
     const cwa = getUSDataSource('noaa.awc.cwa')
     expect(sigmet?.freshness?.expireAtValidityEnd).toBe(true)
+    expect(sigmet?.source.url).not.toContain('types=')
     expect(gairmet?.freshness?.expireAtValidityEnd).toBe(true)
     expect(cwa?.pollIntervalMs).toBe(5 * 60_000)
     const alaska = getUSDataSource('noaa.awc.alaska-airmet')
