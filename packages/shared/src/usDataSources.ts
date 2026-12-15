@@ -294,10 +294,10 @@ export const US_DATA_SOURCES: readonly USDataSourceSpec[] = [
     use: 'environmental-context',
     freshness: { anchor: 'sourceUpdatedAtMs', freshForMs: 2 * minute, staleAfterMs: 15 * minute },
   },
-] as const
+] as const satisfies readonly USDataSourceSpec[]
 
 const US_DATA_SOURCE_BY_ID = new Map<string, USDataSourceSpec>(
-  US_DATA_SOURCES.map((entry) => [entry.source.id, entry]),
+  US_DATA_SOURCES.map((entry) => [entry.source.id, entry] as const),
 )
 
 export function getUSDataSource(id: string): USDataSourceSpec | undefined {
