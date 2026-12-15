@@ -64,6 +64,7 @@ import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
 import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
 import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
+import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed } from './usAviationAdvisories'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -930,6 +931,58 @@ app.get('/api/us/alerts', async (c) => {
   return c.json({ status, count: records.length, records })
 })
 
+// ---------------------------------------------------------------------------
+// AWC aviation advisories — authenticated GeoJSON-derived snapshots.
+// Each product owns its upstream cadence, geometry and validity timestamps.
+// ---------------------------------------------------------------------------
+function registerUSAWCAviationAdvisoryRoutes(
+  endpoint: 'sigmets' | 'gairmets' | 'cwa',
+  feed: {
+    getStatus: () => { state: string; recordCount: number }
+    getRecords: (options: {
+      bbox?: readonly [number, number, number, number]
+      limit?: number
+    }) => unknown[]
+  },
+): void {
+  app.get(`/api/us/${endpoint}/status`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(feed.getStatus())
+  })
+
+  app.get(`/api/us/${endpoint}`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+    const bbox = parseUSMetarBbox(c.req.query('bbox'))
+    if (bbox === 'invalid') {
+      return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+    }
+
+    const rawLimit = c.req.query('limit')
+    const limit = rawLimit === undefined ? 2_000 : Number(rawLimit)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) {
+      return c.json({ error: 'limit must be an integer from 1 to 5000.' }, 400)
+    }
+
+    const status = feed.getStatus()
+    const records = feed.getRecords({ bbox: bbox ?? undefined, limit })
+    c.header('Cache-Control', 'private, no-store')
+
+    if (status.state !== 'fresh' && records.length === 0) {
+      return c.json({ status, count: 0, records, error: `AWC ${endpoint} snapshot is unavailable or stale.` }, 503)
+    }
+
+    return c.json({ status, count: records.length, records })
+  })
+}
+
+registerUSAWCAviationAdvisoryRoutes('sigmets', usSigmetFeed)
+registerUSAWCAviationAdvisoryRoutes('gairmets', usGAirmetFeed)
+registerUSAWCAviationAdvisoryRoutes('cwa', usCwaFeed)
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1182,4 +1235,5 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startUsAviationWeatherPoller()
   startUsTafPoller()
   startNWSAlertPoller()
+  startUSAWCAviationAdvisoryPollers()
 })
