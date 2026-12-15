@@ -158,6 +158,17 @@ The U.S. PIREP/AIREP adapter is implemented in `apps/api/src/usPireps.ts`.
 
 The endpoint is available to the API but is not yet drawn as a native Qt overlay.
 
+### NOAA MRMS radar and GOES GeoColor imagery
+
+Viewport image proxies are implemented in `apps/api/src/usRasterImagery.ts`.
+
+- MRMS base reflectivity: NOAA/NWS ImageServer, five-minute product cadence, four-hour rolling time window, coverage including CONUS, Alaska, Hawaii, Caribbean and Guam. The service time extent is the timestamp anchor; metadata is refreshed by the API at a two-minute minimum interval.
+- Merged GOES GeoColor: NOAA/NESDIS ImageServer combining GOES-East and GOES-West, adding imagery approximately every 10–15 minutes depending on scan mode. Service time extent is preserved as the scan timestamp; metadata refresh minimum is five minutes.
+- Authenticated metadata: `GET /api/us/radar/mrms/status` and `GET /api/us/satellite/goes-geocolor/status`.
+- Authenticated raster images: `GET /api/us/radar/mrms/image?bbox=south,west,north,east&width=1024&height=768` and `GET /api/us/satellite/goes-geocolor/image?... `. The server proxies only the requested viewport, validates dimensions (256–1024 px) and returns a PNG with `X-OpenVFR-Observed-At`, `X-OpenVFR-Retrieved-At`, `X-OpenVFR-Freshness`, source and attribution headers.
+- Satellite imagery is a raster contextual layer; it is not a substitute for METAR/TAF, radar, official weather products or a certified weather briefing. ImageServer timestamps and outages are surfaced; missing times remain unknown.
+- These image endpoints are available to the API but are not yet drawn as native Qt layers.
+
 ## U.S. rollout order
 
 1. **Flight-critical core:** NASR airports/runways/frequencies/navaids/airspace; daily DDOF; AWC METAR/TAF/PIREPs/SIGMET/G-AIRMET/CWA; NMS NOTAM/TFR; SUA schedule when credentials are available.
