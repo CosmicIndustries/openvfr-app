@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import {
   assessLiveDataFreshness,
   parseZonedTimestampMs,
@@ -164,7 +165,6 @@ function cell(row: string[], indexes: Map<string, number[]>, ...names: string[])
 function repeatedCells(row: string[], indexes: Map<string, number[]>, name: string): string[] {
   return (indexes.get(name.toLowerCase()) ?? [])
     .map((index) => row[index] ?? '')
-    .filter((value) => value.trim().length > 0)
 }
 
 /**
@@ -211,8 +211,10 @@ export function parseUSMetarCacheCsv(
     const skyCovers = repeatedCells(row, indexes, 'sky_cover')
     const cloudBases = repeatedCells(row, indexes, 'cloud_base_ft_agl')
     for (let i = 0; i < skyCovers.length; i++) {
+      const cover = skyCovers[i]!.trim()
+      if (!cover) continue
       clouds.push({
-        cover: skyCovers[i]!,
+        cover,
         baseFtAgl: parseNumber(cloudBases[i]),
       })
     }
