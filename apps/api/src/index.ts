@@ -65,6 +65,7 @@ import { demRouteTerrain } from './routeTerrain'
 import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
 import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
 import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed } from './usAviationAdvisories'
+import { startUSPirepPoller, usPirepFeed } from './usPireps'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -983,6 +984,51 @@ registerUSAWCAviationAdvisoryRoutes('sigmets', usSigmetFeed)
 registerUSAWCAviationAdvisoryRoutes('gairmets', usGAirmetFeed)
 registerUSAWCAviationAdvisoryRoutes('cwa', usCwaFeed)
 
+// ---------------------------------------------------------------------------
+// U.S. PIREP/AIREP observations — GET /api/us/pireps
+//
+// Seven CONUS boxes plus Alaska and the territories are polled independently
+// to stay under AWC's per-query result cap. The response exposes per-region
+// poll status, so partial geographic coverage is visible rather than hidden.
+// ---------------------------------------------------------------------------
+app.get('/api/us/pireps/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usPirepFeed.getStatus())
+})
+
+app.get('/api/us/pireps', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 20000.' }, 400)
+  }
+
+  const status = usPirepFeed.getStatus()
+  const records = usPirepFeed.getRecords({ bbox: bbox ?? undefined, limit })
+  c.header('Cache-Control', 'private, no-store')
+
+  if (status.state === 'unavailable' || (status.state === 'starting' && records.length === 0)) {
+    return c.json({ status, count: 0, records, error: 'U.S. PIREP/AIREP snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({
+    status,
+    count: records.length,
+    records,
+    partialCoverage: status.state !== 'fresh',
+  })
+})
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1236,4 +1282,5 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startUsTafPoller()
   startNWSAlertPoller()
   startUSAWCAviationAdvisoryPollers()
+  startUSPirepPoller()
 })
