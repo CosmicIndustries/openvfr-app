@@ -31,6 +31,15 @@ describe('US_DATA_SOURCES', () => {
     expect(alerts?.freshness?.expireAtValidityEnd).toBe(true)
   })
 
+  it('registers the AWC advisory feeds with product-specific expiry policies', () => {
+    const sigmet = getUSDataSource('noaa.awc.sigmet')
+    const gairmet = getUSDataSource('noaa.awc.gairmet')
+    const cwa = getUSDataSource('noaa.awc.cwa')
+    expect(sigmet?.freshness?.expireAtValidityEnd).toBe(true)
+    expect(gairmet?.freshness?.expireAtValidityEnd).toBe(true)
+    expect(cwa?.pollIntervalMs).toBe(5 * 60_000)
+  })
+
   it('registers NWS active alerts with an expiry-aware polling policy', () => {
     const alerts = getUSDataSource('noaa.nws.active-alerts')
     expect(alerts?.refreshMode).toBe('poll')
