@@ -24,6 +24,7 @@ test('US METAR parser normalizes source time and preserves duplicate cloud layer
   assert.equal(records.length, 2)
   assert.equal(records[0]?.payload.stationId, 'KBQK')
   assert.equal(records[0]?.payload.temperatureC, 21)
+  assert.ok(Math.abs((records[0]?.payload.elevationFtMsl ?? 0) - 22.96588) < 0.001)
   assert.deepEqual(records[0]?.payload.clouds, [
     { cover: 'SCT', baseFtAgl: 2500 },
     { cover: 'BKN', baseFtAgl: 4000 },
