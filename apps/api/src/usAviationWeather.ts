@@ -484,3 +484,293 @@ export const usMetarFeed = new USMetarFeed()
 export function startUsAviationWeatherPoller(): void {
   usMetarFeed.start()
 }
+
+
+export interface USTafPayload {
+  stationId: string
+  rawTaf: string
+  latitude: number | null
+  longitude: number | null
+}
+
+export type USTafRecord = NormalizedLiveRecord<USTafPayload>
+export interface USTafRecordWithFreshness {
+  record: USTafRecord
+  freshness: FreshnessAssessment
+}
+
+export const US_TAF_FRESHNESS_POLICY = {
+  anchor: 'issuedAtMs',
+  freshForMs: 6 * 60 * 60_000,
+  staleAfterMs: 18 * 60 * 60_000,
+  expireAtValidityEnd: true,
+} as const
+
+const TAF_SOURCE = {
+  id: 'noaa.awc.taf',
+  agency: 'NOAA / National Weather Service Aviation Weather Center',
+  product: 'Current TAF cache',
+  url: 'https://aviationweather.gov/data/cache/tafs.cache.xml.gz',
+  license: 'U.S. Government work; public domain under 17 U.S.C. § 105',
+  attribution: 'NOAA/NWS Aviation Weather Center',
+} as const
+
+const AWC_TAF_CACHE_URL = 'https://aviationweather.gov/data/cache/tafs.cache.xml.gz'
+
+function decodeXmlText(value: string): string {
+  return value
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_match, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim()
+}
+
+function xmlChildText(block: string, tag: string): string | null {
+  const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)</${escaped}>`, 'i').exec(block)
+  if (!match) return null
+  const text = decodeXmlText(match[1]!.replace(/<[^>]+>/g, ''))
+  return text || null
+}
+
+/**
+ * Parse AWC's current TAF XML snapshot. Raw text remains authoritative for
+ * detailed forecast groups; the normalized envelope carries station, issue
+ * and validity timestamps so the UI can correctly show future and expired
+ * forecasts without confusing them with observations.
+ */
+export function parseUSATafCacheXml(
+  xmlText: string,
+  retrievedAtMs: number,
+  sourceUpdatedAtMs: number | null = null,
+): USTafRecord[] {
+  if (!Number.isFinite(retrievedAtMs)) throw new RangeError('retrievedAtMs must be finite')
+
+  const records = new Map<string, USTafRecord>()
+  const blocks = xmlText.match(/<TAF(?:\s[^>]*)?>[\s\S]*?<\/TAF>/gi) ?? []
+
+  for (const block of blocks) {
+    const stationId = (xmlChildText(block, 'station_id') ?? '').toUpperCase()
+    const rawTaf = xmlChildText(block, 'raw_text')
+    const issuedAtMs = parseZonedTimestampMs(xmlChildText(block, 'issue_time'))
+    const validFromMs = parseZonedTimestampMs(xmlChildText(block, 'valid_time_from'))
+    const validUntilMs = parseZonedTimestampMs(xmlChildText(block, 'valid_time_to'))
+    const latitude = parseNumber(xmlChildText(block, 'latitude') ?? undefined)
+    const longitude = parseNumber(xmlChildText(block, 'longitude') ?? undefined)
+
+    if (
+      !isUSStationId(stationId) ||
+      !rawTaf ||
+      issuedAtMs === null ||
+      validFromMs === null ||
+      validUntilMs === null ||
+      validUntilMs <= validFromMs
+    ) continue
+
+    if (
+      latitude !== null && longitude !== null &&
+      (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 ||
+        !inUSCoverage(stationId, latitude, longitude))
+    ) continue
+
+    const record: USTafRecord = {
+      schemaVersion: 1,
+      id: `${stationId}:${issuedAtMs}`,
+      source: TAF_SOURCE,
+      temporal: {
+        observedAtMs: null,
+        issuedAtMs,
+        sourceUpdatedAtMs,
+        retrievedAtMs,
+        validFromMs,
+        validUntilMs,
+      },
+      payload: {
+        stationId,
+        rawTaf,
+        latitude,
+        longitude,
+      },
+    }
+
+    const prior = records.get(stationId)
+    if (prior === undefined || (prior.temporal.issuedAtMs ?? 0) < issuedAtMs) {
+      records.set(stationId, record)
+    }
+  }
+
+  return [...records.values()].sort((a, b) =>
+    (a.temporal.issuedAtMs ?? 0) - (b.temporal.issuedAtMs ?? 0))
+}
+
+export class USTafFeed {
+  private readonly fetchImpl: typeof fetch
+  private readonly now: () => number
+  private readonly userAgent: string
+  private readonly url: string
+  private readonly pollIntervalMs: number
+  private readonly timeoutMs: number
+  private readonly staleAfterPollMs: number
+  private records: USTafRecord[] = []
+  private lastAttemptAtMs: number | null = null
+  private lastSuccessAtMs: number | null = null
+  private sourceUpdatedAtMs: number | null = null
+  private nextRefreshAtMs: number | null = null
+  private lastError: string | null = null
+  private etag: string | null = null
+  private lastModified: string | null = null
+  private failures = 0
+  private inFlight: Promise<void> | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private started = false
+
+  constructor(options: USMetarFeedOptions = {}) {
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.now = options.now ?? Date.now
+    this.userAgent = options.userAgent ??
+      'OpenVFR/0.1 (+https://github.com/CosmicIndustries/openvfr-app)'
+    this.url = options.url ?? AWC_TAF_CACHE_URL
+    this.pollIntervalMs = Math.max(60_000, options.pollIntervalMs ?? DEFAULT_POLL_MS)
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.staleAfterPollMs = options.staleAfterPollMs ?? 3 * this.pollIntervalMs
+  }
+
+  async refresh(): Promise<void> {
+    if (this.inFlight) return this.inFlight
+    this.inFlight = this.refreshOnce().finally(() => { this.inFlight = null })
+    return this.inFlight
+  }
+
+  private async refreshOnce(): Promise<void> {
+    this.lastAttemptAtMs = this.now()
+    const headers = new Headers({
+      'User-Agent': this.userAgent,
+      'Accept': 'application/xml, application/gzip;q=0.9, */*;q=0.1',
+    })
+    if (this.etag) headers.set('If-None-Match', this.etag)
+    if (this.lastModified) headers.set('If-Modified-Since', this.lastModified)
+
+    try {
+      const response = await this.fetchImpl(this.url, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      })
+      if (response.status === 304) {
+        this.lastSuccessAtMs = this.now()
+        this.lastError = null
+        this.failures = 0
+        this.nextRefreshAtMs = this.lastSuccessAtMs + this.cacheAwareInterval(response)
+        return
+      }
+      if (!response.ok) throw new Error(`AWC TAF cache HTTP ${response.status}`)
+
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (bytes.byteLength === 0 || bytes.byteLength > 32 * 1024 * 1024) {
+        throw new Error(`AWC TAF cache size outside accepted bounds (${bytes.byteLength} bytes)`)
+      }
+
+      const retrievedAtMs = this.now()
+      const lastModified = response.headers.get('last-modified')
+      const parsedLastModified = lastModified ? Date.parse(lastModified) : Number.NaN
+      const sourceUpdatedAtMs = Number.isFinite(parsedLastModified) ? parsedLastModified : null
+      const parsed = parseUSATafCacheXml(bodyAsText(bytes), retrievedAtMs, sourceUpdatedAtMs)
+      if (parsed.length === 0) throw new Error('AWC TAF cache parsed but contained no valid U.S. TAFs')
+
+      this.records = parsed
+      this.sourceUpdatedAtMs = sourceUpdatedAtMs
+      this.lastSuccessAtMs = retrievedAtMs
+      this.lastError = null
+      this.failures = 0
+      this.etag = response.headers.get('etag') ?? this.etag
+      this.lastModified = lastModified ?? this.lastModified
+      this.nextRefreshAtMs = retrievedAtMs + this.cacheAwareInterval(response)
+    } catch (error) {
+      this.failures++
+      const message = error instanceof Error ? error.message : String(error)
+      this.lastError = message.slice(0, 300)
+      const backoff = Math.min(MAX_RETRY_MS, this.pollIntervalMs * (2 ** Math.min(this.failures - 1, 4)))
+      this.nextRefreshAtMs = this.now() + Math.max(this.pollIntervalMs, backoff)
+      console.error(`[us-awc] TAF refresh failed; keeping last good snapshot: ${this.lastError}`)
+    }
+  }
+
+  private cacheAwareInterval(response: Response): number {
+    const cacheControl = response.headers.get('cache-control') ?? ''
+    const match = /(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl)
+    if (!match) return this.pollIntervalMs
+    const maxAgeMs = Number(match[1]) * 1000
+    if (!Number.isFinite(maxAgeMs)) return this.pollIntervalMs
+    return Math.max(this.pollIntervalMs, Math.min(5 * 60_000, maxAgeMs))
+  }
+
+  start(): void {
+    if (this.started) return
+    this.started = true
+    void this.refresh().finally(() => this.scheduleNext())
+  }
+
+  stop(): void {
+    this.started = false
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    this.nextRefreshAtMs = null
+  }
+
+  private scheduleNext(): void {
+    if (!this.started) return
+    const due = this.nextRefreshAtMs ?? (this.now() + this.pollIntervalMs)
+    this.timer = setTimeout(() => {
+      this.timer = null
+      void this.refresh().finally(() => this.scheduleNext())
+    }, Math.max(1_000, due - this.now()))
+    this.timer.unref?.()
+  }
+
+  getStatus(): USMetarFeedStatus {
+    const age = this.lastSuccessAtMs === null ? null : this.now() - this.lastSuccessAtMs
+    const state: USMetarFeedStatus['state'] =
+      this.lastSuccessAtMs === null
+        ? (this.lastError ? 'unavailable' : 'starting')
+        : age !== null && age <= this.staleAfterPollMs ? 'fresh' : 'stale'
+    return {
+      sourceId: TAF_SOURCE.id,
+      state,
+      recordCount: this.records.length,
+      lastAttemptAtMs: this.lastAttemptAtMs,
+      lastSuccessAtMs: this.lastSuccessAtMs,
+      sourceUpdatedAtMs: this.sourceUpdatedAtMs,
+      nextRefreshAtMs: this.nextRefreshAtMs,
+      lastError: this.lastError,
+    }
+  }
+
+  getRecords(options: {
+    bbox?: readonly [number, number, number, number]
+    limit?: number
+    nowMs?: number
+  } = {}): USTafRecordWithFreshness[] {
+    const [south, west, north, east] = options.bbox ?? [-90, -180, 90, 90]
+    const limit = Math.max(1, Math.min(15_000, Math.floor(options.limit ?? 10_000)))
+    const nowMs = options.nowMs ?? this.now()
+    return this.records.filter((record) => {
+      const { latitude, longitude } = record.payload
+      return latitude !== null && longitude !== null &&
+        latitude >= south && latitude <= north && longitude >= west && longitude <= east
+    }).slice(0, limit).map((record) => ({
+      record,
+      freshness: assessLiveDataFreshness(record, US_TAF_FRESHNESS_POLICY, nowMs),
+    }))
+  }
+}
+
+export const usTafFeed = new USTafFeed()
+
+export function startUsTafPoller(): void {
+  usTafFeed.start()
+}
