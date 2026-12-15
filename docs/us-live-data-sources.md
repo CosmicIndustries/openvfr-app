@@ -84,7 +84,7 @@ The starting thresholds are UI policy, not guarantees from the agencies. Tune th
 
 ### NOAA AWC national METAR/SPECI and TAF snapshots
 
-The first two live U.S. adapters are implemented in `apps/api/src/usAviationWeather.ts`. AWC currently documents the METAR CSV/XML and TAF XML cache files as complete datasets refreshed once per minute; polling uses these shared cache files instead of issuing one request per station. <Cite />
+The first two live U.S. adapters are implemented in `apps/api/src/usAviationWeather.ts`. AWC currently documents the METAR CSV/XML and TAF XML cache files as complete datasets refreshed once per minute; polling uses these shared cache files instead of issuing one request per station.
 
 - Upstream: `https://aviationweather.gov/data/cache/metars.cache.csv.gz`.
 - Polling: one shared API-process poller, with a 60-second minimum interval, conditional `ETag` / `If-Modified-Since` requests, request timeout and bounded retry backoff.
