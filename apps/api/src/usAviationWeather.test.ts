@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCsvRows, parseUSMetarCacheCsv, USMetarFeed } from './usAviationWeather'
+import {
+  parseCsvRows,
+  parseUSMetarCacheCsv,
+  USMetarFeed,
+  parseUSATafCacheXml,
+  USTafFeed,
+  US_TAF_FRESHNESS_POLICY,
+} from './usAviationWeather'
+import { assessLiveDataFreshness } from '@open-vfr/shared/liveData'
 
 const retrievedAt = Date.UTC(2026, 11, 15, 13, 0, 0)
 
@@ -115,4 +123,70 @@ test('a failed refresh keeps the last good snapshot and reports the failure', as
   assert.equal(status.recordCount, 1)
   assert.match(status.lastError ?? '', /503/)
   assert.equal(feed.getRecords()[0]?.record.payload.stationId, 'KBQK')
+})
+
+
+const awcTafXml = `<?xml version="1.0" encoding="UTF-8"?>
+<response><data>
+  <TAF>
+    <raw_text>TAF KBQK 151200Z 1512/1612 18010KT P6SM SCT025</raw_text>
+    <station_id>KBQK</station_id>
+    <issue_time>2026-12-15T12:00:00Z</issue_time>
+    <valid_time_from>2026-12-15T12:00:00Z</valid_time_from>
+    <valid_time_to>2026-12-16T12:00:00Z</valid_time_to>
+    <latitude>31.26</latitude>
+    <longitude>-81.47</longitude>
+  </TAF>
+</data></response>`
+
+test('AWC TAF XML parser preserves issue and validity timestamps', () => {
+  const records = parseUSATafCacheXml(awcTafXml, retrievedAt, retrievedAt - 60_000)
+  assert.equal(records.length, 1)
+  const record = records[0]!
+  assert.equal(record.payload.stationId, 'KBQK')
+  assert.match(record.payload.rawTaf, /^TAF KBQK/)
+  assert.equal(record.temporal.observedAtMs, null)
+  assert.equal(record.temporal.issuedAtMs, Date.UTC(2026, 11, 15, 12))
+  assert.equal(record.temporal.validFromMs, Date.UTC(2026, 11, 15, 12))
+  assert.equal(record.temporal.validUntilMs, Date.UTC(2026, 11, 16, 12))
+  assert.equal(record.temporal.retrievedAtMs, retrievedAt)
+})
+
+test('TAF freshness respects future start and expiry window', () => {
+  const record = parseUSATafCacheXml(awcTafXml, retrievedAt)[0]!
+  const beforeValid = Date.UTC(2026, 11, 15, 11, 59)
+  const afterExpiry = Date.UTC(2026, 11, 16, 12)
+  assert.equal(
+    assessLiveDataFreshness(record, US_TAF_FRESHNESS_POLICY, beforeValid).state,
+    'not-yet-valid',
+  )
+  assert.equal(
+    assessLiveDataFreshness(record, US_TAF_FRESHNESS_POLICY, afterExpiry).state,
+    'expired',
+  )
+})
+
+test('TAF parser rejects timezone-naive validity and foreign station IDs', () => {
+  const naive = awcTafXml.replace('2026-12-15T12:00:00Z</issue_time>', '2026-12-15T12:00:00</issue_time>')
+  assert.equal(parseUSATafCacheXml(naive, retrievedAt).length, 0)
+
+  const foreign = awcTafXml.replace('<station_id>KBQK</station_id>', '<station_id>CYYZ</station_id>')
+  assert.equal(parseUSATafCacheXml(foreign, retrievedAt).length, 0)
+})
+
+test('shared AWC TAF poller retains its last good snapshot on failure', async () => {
+  let fail = false
+  const feed = new USTafFeed({
+    now: () => retrievedAt,
+    fetchImpl: async () => fail
+      ? new Response('upstream error', { status: 503 })
+      : new Response(awcTafXml, { status: 200, headers: { 'Content-Type': 'application/xml' } }),
+  })
+
+  await feed.refresh()
+  assert.equal(feed.getStatus().recordCount, 1)
+  fail = true
+  await feed.refresh()
+  assert.equal(feed.getStatus().recordCount, 1)
+  assert.match(feed.getStatus().lastError ?? '', /503/)
 })
