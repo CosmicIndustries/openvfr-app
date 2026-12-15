@@ -66,6 +66,7 @@ import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed 
 import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
 import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed, usAlaskaAirmetFeed } from './usAviationAdvisories'
 import { startUSPirepPoller, usPirepFeed } from './usPireps'
+import { usMrmsRadarFeed, usGoesGeoColorFeed } from './usRasterImagery'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -1029,6 +1030,84 @@ app.get('/api/us/pireps', async (c) => {
     partialCoverage: status.state !== 'fresh',
   })
 })
+
+// ---------------------------------------------------------------------------
+// NOAA radar and GOES raster imagery — authenticated viewport image proxies.
+// The client supplies only a map bbox and bounded output dimensions. Upstream
+// service timestamps are returned separately from local fetch time.
+// ---------------------------------------------------------------------------
+function registerUSRasterRoutes(
+  route: string,
+  feed: {
+    getMetadata: () => {
+      source: { id: string; attribution?: string }
+      observedAtMs: number | null
+      retrievedAtMs: number
+      freshness: { state: string }
+      state: string
+      expectedCadence: string
+      lastError: string | null
+    }
+    refreshMetadata: () => Promise<void>
+    getImage: (
+      bbox: readonly [number, number, number, number],
+      width?: number,
+      height?: number,
+    ) => Promise<{ bytes: Uint8Array; contentType: string; metadata: {
+      source: { id: string; attribution?: string }
+      observedAtMs: number | null
+      retrievedAtMs: number
+      freshness: { state: string }
+      state: string
+      expectedCadence: string
+      lastError: string | null
+    } }>
+  },
+): void {
+  app.get(`/api/us/${route}/status`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+    await feed.refreshMetadata()
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(feed.getMetadata())
+  })
+
+  app.get(`/api/us/${route}/image`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+    const bbox = parseUSMetarBbox(c.req.query('bbox'))
+    if (!bbox || bbox === 'invalid') {
+      return c.json({ error: 'A valid bbox=south,west,north,east is required.' }, 400)
+    }
+
+    const width = c.req.query('width') === undefined ? 1024 : Number(c.req.query('width'))
+    const height = c.req.query('height') === undefined ? 768 : Number(c.req.query('height'))
+    if (!Number.isInteger(width) || !Number.isInteger(height) ||
+        width < 256 || width > 1024 || height < 256 || height > 1024) {
+      return c.json({ error: 'width and height must be integers from 256 to 1024.' }, 400)
+    }
+
+    try {
+      const result = await feed.getImage(bbox, width, height)
+      c.header('Content-Type', result.contentType)
+      c.header('Cache-Control', 'private, max-age=30')
+      c.header('X-OpenVFR-Source', result.metadata.source.id)
+      c.header('X-OpenVFR-Observed-At', result.metadata.observedAtMs?.toString() ?? '')
+      c.header('X-OpenVFR-Retrieved-At', result.metadata.retrievedAtMs.toString())
+      c.header('X-OpenVFR-Freshness', result.metadata.freshness.state)
+      c.header('X-OpenVFR-Attribution', result.metadata.source.attribution ?? 'NOAA')
+      return c.body(Buffer.from(result.bytes))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[us-raster] ${route} image request failed: ${message}`)
+      return c.json({ error: 'Raster imagery is temporarily unavailable.' }, 502)
+    }
+  })
+}
+
+registerUSRasterRoutes('radar/mrms', usMrmsRadarFeed)
+registerUSRasterRoutes('satellite/goes-geocolor', usGoesGeoColorFeed)
 
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
