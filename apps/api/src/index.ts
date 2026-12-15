@@ -64,7 +64,7 @@ import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
 import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
 import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
-import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed } from './usAviationAdvisories'
+import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed, usAlaskaAirmetFeed } from './usAviationAdvisories'
 import { startUSPirepPoller, usPirepFeed } from './usPireps'
 
 // ---------------------------------------------------------------------------
@@ -937,7 +937,7 @@ app.get('/api/us/alerts', async (c) => {
 // Each product owns its upstream cadence, geometry and validity timestamps.
 // ---------------------------------------------------------------------------
 function registerUSAWCAviationAdvisoryRoutes(
-  endpoint: 'sigmets' | 'gairmets' | 'cwa',
+  endpoint: 'sigmets' | 'gairmets' | 'cwa' | 'ak-airmets',
   feed: {
     getStatus: () => { state: string; recordCount: number }
     getRecords: (options: {
@@ -983,6 +983,7 @@ function registerUSAWCAviationAdvisoryRoutes(
 registerUSAWCAviationAdvisoryRoutes('sigmets', usSigmetFeed)
 registerUSAWCAviationAdvisoryRoutes('gairmets', usGAirmetFeed)
 registerUSAWCAviationAdvisoryRoutes('cwa', usCwaFeed)
+registerUSAWCAviationAdvisoryRoutes('ak-airmets', usAlaskaAirmetFeed)
 
 // ---------------------------------------------------------------------------
 // U.S. PIREP/AIREP observations — GET /api/us/pireps
