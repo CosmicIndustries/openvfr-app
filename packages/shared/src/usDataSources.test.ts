@@ -45,6 +45,9 @@ describe('US_DATA_SOURCES', () => {
     expect(sigmet?.freshness?.expireAtValidityEnd).toBe(true)
     expect(gairmet?.freshness?.expireAtValidityEnd).toBe(true)
     expect(cwa?.pollIntervalMs).toBe(5 * 60_000)
+    const alaska = getUSDataSource('noaa.awc.alaska-airmet')
+    expect(alaska?.pollIntervalMs).toBe(5 * 60_000)
+    expect(alaska?.source.url).toContain('/api/data/airmet')
   })
 
   it('registers NWS active alerts with an expiry-aware polling policy', () => {
