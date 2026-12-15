@@ -21,7 +21,7 @@ export interface USMetarPayload {
   seaLevelPressureHpa: number | null
   weather: string | null
   flightCategory: 'VFR' | 'MVFR' | 'IFR' | 'LIFR' | null
-  elevationM: number | null
+  elevationFtMsl: number | null
   clouds: { cover: string; baseFtAgl: number | null }[]
   metarType: string | null
 }
@@ -71,7 +71,7 @@ export const US_METAR_FRESHNESS_POLICY = {
 const DEFAULT_POLL_MS = 60_000
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_RETRY_MS = 15 * 60_000
-const URL = 'https://aviationweather.gov/data/cache/metars.cache.csv.gz'
+const AWC_METAR_CACHE_URL = 'https://aviationweather.gov/data/cache/metars.cache.csv.gz'
 
 /** Approximate geographic boxes for the 50 states and inhabited U.S. territories. */
 const US_BOUNDS: readonly (readonly [number, number, number, number])[] = [
@@ -244,7 +244,7 @@ export function parseUSMetarCacheCsv(
       flightCategory: ['VFR', 'MVFR', 'IFR', 'LIFR'].includes(category)
         ? category as USMetarPayload['flightCategory']
         : null,
-      elevationM: parseNumber(cell(row, indexes, 'elevation_m')),
+      elevationFtMsl: (() => {\n        const elevationM = parseNumber(cell(row, indexes, 'elevation_m'))\n        return elevationM === null ? null : elevationM * 3.28084\n      })(),
       clouds,
       metarType: cell(row, indexes, 'metar_type')?.trim() || null,
     }
@@ -314,7 +314,7 @@ export class USMetarFeed {
     this.now = options.now ?? Date.now
     this.userAgent = options.userAgent ??
       'OpenVFR/0.1 (+https://github.com/CosmicIndustries/openvfr-app)'
-    this.url = options.url ?? URL
+    this.url = options.url ?? AWC_METAR_CACHE_URL
     this.pollIntervalMs = Math.max(60_000, options.pollIntervalMs ?? DEFAULT_POLL_MS)
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
     this.staleAfterPollMs = options.staleAfterPollMs ?? 3 * this.pollIntervalMs
