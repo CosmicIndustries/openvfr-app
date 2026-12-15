@@ -14,7 +14,8 @@
 class QNetworkDiskCache;
 class QPainter;
 
-class OsmMapItem final : public QQuickPaintedItem
+// Qt's generated QQmlElement wrapper derives from registered QML types.
+class OsmMapItem : public QQuickPaintedItem
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(OsmMap)
