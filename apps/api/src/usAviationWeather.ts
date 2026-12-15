@@ -755,7 +755,7 @@ export class USTafFeed {
     limit?: number
     nowMs?: number
   } = {}): USTafRecordWithFreshness[] {
-    const [south, west, north, east] = options.bbox ?? [-90, -180, 90, 90]
+    const [south, west, north, east] = options.bbox ?? [-90, -180, 90, 180]
     const limit = Math.max(1, Math.min(15_000, Math.floor(options.limit ?? 10_000)))
     const nowMs = options.nowMs ?? this.now()
     return this.records.filter((record) => {
