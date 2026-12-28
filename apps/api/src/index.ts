@@ -62,6 +62,11 @@ import { createBriefingService, parseRouteInput, parseDepartureTime, BriefingInp
 import { setOpenMeteoFetch } from '@open-vfr/shared/openMeteo'
 import { briefingText } from './briefing'
 import { demRouteTerrain } from './routeTerrain'
+import { startUsAviationWeatherPoller, startUsTafPoller, usMetarFeed, usTafFeed } from './usAviationWeather'
+import { startNWSAlertPoller, nwsAlertFeed } from './usNwsAlerts'
+import { startUSAWCAviationAdvisoryPollers, usSigmetFeed, usGAirmetFeed, usCwaFeed, usAlaskaAirmetFeed } from './usAviationAdvisories'
+import { startUSPirepPoller, usPirepFeed } from './usPireps'
+import { usMrmsRadarFeed, usGoesGeoColorFeed } from './usRasterImagery'
 
 // ---------------------------------------------------------------------------
 // Config
@@ -792,6 +797,318 @@ async function fetchWxUpstream(icao: string): Promise<WxUpstreamResult> {
 
 const wxCache = createWeatherCache({ fetchUpstream: fetchWxUpstream })
 
+// ---------------------------------------------------------------------------
+// U.S. national METAR snapshot — GET /api/us/metars
+//
+// One API-process poller fetches the AWC bulk cache once per minute (not one
+// upstream request per station or client). Each item carries its observation
+// time separately from fetch time and a product-specific freshness assessment.
+// Optional bbox order is south,west,north,east. No bbox returns all U.S.
+// states/territories represented in the AWC cache.
+// ---------------------------------------------------------------------------
+function parseUSMetarBbox(raw: string | undefined): [number, number, number, number] | null | 'invalid' {
+  if (!raw) return null
+  const values = raw.split(',').map((value) => Number(value.trim()))
+  if (
+    values.length !== 4 ||
+    !values.every(Number.isFinite) ||
+    values[0]! < -90 || values[0]! > 90 ||
+    values[2]! < -90 || values[2]! > 90 ||
+    values[1]! < -180 || values[1]! > 180 ||
+    values[3]! < -180 || values[3]! > 180 ||
+    values[0]! >= values[2]! ||
+    values[1]! >= values[3]!
+  ) return 'invalid'
+  return values as [number, number, number, number]
+}
+
+app.get('/api/us/metars/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usMetarFeed.getStatus())
+})
+
+app.get('/api/us/metars', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 15_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 15000.' }, 400)
+  }
+
+  const status = usMetarFeed.getStatus()
+  const records = usMetarFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (records.length === 0 && status.state !== 'fresh') {
+    return c.json({ status, records: [], error: 'U.S. METAR snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
+// ---------------------------------------------------------------------------
+// U.S. national TAF snapshot — GET /api/us/tafs
+//
+// TAF issue time and valid-from/to are distinct. The shared freshness assessor
+// returns not-yet-valid / expired independently of when this cache was fetched.
+// ---------------------------------------------------------------------------
+app.get('/api/us/tafs/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usTafFeed.getStatus())
+})
+
+app.get('/api/us/tafs', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 15_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 15000.' }, 400)
+  }
+
+  const status = usTafFeed.getStatus()
+  const records = usTafFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (records.length === 0 && status.state !== 'fresh') {
+    return c.json({ status, records: [], error: 'U.S. TAF snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
+// ---------------------------------------------------------------------------
+// NWS national active alerts — GET /api/us/alerts
+//
+// This is a national alert collection (warnings, watches and advisories).
+// NWS alert polygons and issue/effective/onset/expiry timestamps are preserved.
+// ---------------------------------------------------------------------------
+app.get('/api/us/alerts/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(nwsAlertFeed.getStatus())
+})
+
+app.get('/api/us/alerts', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 3_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 5000.' }, 400)
+  }
+
+  const status = nwsAlertFeed.getStatus()
+  const records = nwsAlertFeed.getRecords({ bbox: bbox ?? undefined, limit })
+
+  c.header('Cache-Control', 'private, no-store')
+  if (status.state !== 'fresh' && records.length === 0) {
+    return c.json({ status, count: 0, records, error: 'NWS active-alert snapshot is not available or is stale.' }, 503)
+  }
+
+  return c.json({ status, count: records.length, records })
+})
+
+// ---------------------------------------------------------------------------
+// AWC aviation advisories — authenticated GeoJSON-derived snapshots.
+// Each product owns its upstream cadence, geometry and validity timestamps.
+// ---------------------------------------------------------------------------
+function registerUSAWCAviationAdvisoryRoutes(
+  endpoint: 'sigmets' | 'gairmets' | 'cwa' | 'ak-airmets',
+  feed: {
+    getStatus: () => { state: string; recordCount: number }
+    getRecords: (options: {
+      bbox?: readonly [number, number, number, number]
+      limit?: number
+    }) => unknown[]
+  },
+): void {
+  app.get(`/api/us/${endpoint}/status`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(feed.getStatus())
+  })
+
+  app.get(`/api/us/${endpoint}`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+    const bbox = parseUSMetarBbox(c.req.query('bbox'))
+    if (bbox === 'invalid') {
+      return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+    }
+
+    const rawLimit = c.req.query('limit')
+    const limit = rawLimit === undefined ? 2_000 : Number(rawLimit)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 5_000) {
+      return c.json({ error: 'limit must be an integer from 1 to 5000.' }, 400)
+    }
+
+    const status = feed.getStatus()
+    const records = feed.getRecords({ bbox: bbox ?? undefined, limit })
+    c.header('Cache-Control', 'private, no-store')
+
+    if (status.state !== 'fresh' && records.length === 0) {
+      return c.json({ status, count: 0, records, error: `AWC ${endpoint} snapshot is unavailable or stale.` }, 503)
+    }
+
+    return c.json({ status, count: records.length, records })
+  })
+}
+
+registerUSAWCAviationAdvisoryRoutes('sigmets', usSigmetFeed)
+registerUSAWCAviationAdvisoryRoutes('gairmets', usGAirmetFeed)
+registerUSAWCAviationAdvisoryRoutes('cwa', usCwaFeed)
+registerUSAWCAviationAdvisoryRoutes('ak-airmets', usAlaskaAirmetFeed)
+
+// ---------------------------------------------------------------------------
+// U.S. PIREP/AIREP observations — GET /api/us/pireps
+//
+// Seven CONUS boxes plus Alaska and the territories are polled independently
+// to stay under AWC's per-query result cap. The response exposes per-region
+// poll status, so partial geographic coverage is visible rather than hidden.
+// ---------------------------------------------------------------------------
+app.get('/api/us/pireps/status', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+  c.header('Cache-Control', 'private, no-store')
+  return c.json(usPirepFeed.getStatus())
+})
+
+app.get('/api/us/pireps', async (c) => {
+  const user = await requireSession(c)
+  if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+  const bbox = parseUSMetarBbox(c.req.query('bbox'))
+  if (bbox === 'invalid') {
+    return c.json({ error: 'Invalid bbox. Expected south,west,north,east decimal degrees.' }, 400)
+  }
+
+  const rawLimit = c.req.query('limit')
+  const limit = rawLimit === undefined ? 10_000 : Number(rawLimit)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20_000) {
+    return c.json({ error: 'limit must be an integer from 1 to 20000.' }, 400)
+  }
+
+  const status = usPirepFeed.getStatus()
+  const records = usPirepFeed.getRecords({ bbox: bbox ?? undefined, limit })
+  c.header('Cache-Control', 'private, no-store')
+
+  if (status.state === 'unavailable' || (status.state === 'starting' && records.length === 0)) {
+    return c.json({ status, count: 0, records, error: 'U.S. PIREP/AIREP snapshot is not available yet.' }, 503)
+  }
+
+  return c.json({
+    status,
+    count: records.length,
+    records,
+    partialCoverage: status.state !== 'fresh',
+  })
+})
+
+// ---------------------------------------------------------------------------
+// NOAA radar and GOES raster imagery — authenticated viewport image proxies.
+// The client supplies only a map bbox and bounded output dimensions. Upstream
+// service timestamps are returned separately from local fetch time.
+// ---------------------------------------------------------------------------
+function registerUSRasterRoutes(
+  route: string,
+  feed: {
+    getMetadata: () => {
+      source: { id: string; attribution?: string }
+      observedAtMs: number | null
+      retrievedAtMs: number
+      freshness: { state: string }
+      state: string
+      expectedCadence: string
+      lastError: string | null
+    }
+    refreshMetadata: () => Promise<void>
+    getImage: (
+      bbox: readonly [number, number, number, number],
+      width?: number,
+      height?: number,
+    ) => Promise<{ bytes: Uint8Array; contentType: string; metadata: {
+      source: { id: string; attribution?: string }
+      observedAtMs: number | null
+      retrievedAtMs: number
+      freshness: { state: string }
+      state: string
+      expectedCadence: string
+      lastError: string | null
+    } }>
+  },
+): void {
+  app.get(`/api/us/${route}/status`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+    await feed.refreshMetadata()
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(feed.getMetadata())
+  })
+
+  app.get(`/api/us/${route}/image`, async (c) => {
+    const user = await requireSession(c)
+    if (!user) return c.json({ error: 'Authentication required.' }, 401)
+
+    const bbox = parseUSMetarBbox(c.req.query('bbox'))
+    if (!bbox || bbox === 'invalid') {
+      return c.json({ error: 'A valid bbox=south,west,north,east is required.' }, 400)
+    }
+
+    const width = c.req.query('width') === undefined ? 1024 : Number(c.req.query('width'))
+    const height = c.req.query('height') === undefined ? 768 : Number(c.req.query('height'))
+    if (!Number.isInteger(width) || !Number.isInteger(height) ||
+        width < 256 || width > 1024 || height < 256 || height > 1024) {
+      return c.json({ error: 'width and height must be integers from 256 to 1024.' }, 400)
+    }
+
+    try {
+      const result = await feed.getImage(bbox, width, height)
+      c.header('Content-Type', result.contentType)
+      c.header('Cache-Control', 'private, max-age=30')
+      c.header('X-OpenVFR-Source', result.metadata.source.id)
+      c.header('X-OpenVFR-Observed-At', result.metadata.observedAtMs?.toString() ?? '')
+      c.header('X-OpenVFR-Retrieved-At', result.metadata.retrievedAtMs.toString())
+      c.header('X-OpenVFR-Freshness', result.metadata.freshness.state)
+      c.header('X-OpenVFR-Attribution', result.metadata.source.attribution ?? 'NOAA')
+      return c.body(Buffer.from(result.bytes))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.error(`[us-raster] ${route} image request failed: ${message}`)
+      return c.json({ error: 'Raster imagery is temporarily unavailable.' }, 502)
+    }
+  })
+}
+
+registerUSRasterRoutes('radar/mrms', usMrmsRadarFeed)
+registerUSRasterRoutes('satellite/goes-geocolor', usGoesGeoColorFeed)
+
 app.get('/api/weather', async (c) => {
   const user = await requireSession(c)
   if (!user) return c.json({ error: 'Authentication required.' }, 401)
@@ -1041,4 +1358,9 @@ serve({ fetch: app.fetch, port: PORT }, () => {
   startTrafficPoller()
   startOgnRelay()
   startNotamPoller()
+  startUsAviationWeatherPoller()
+  startUsTafPoller()
+  startNWSAlertPoller()
+  startUSAWCAviationAdvisoryPollers()
+  startUSPirepPoller()
 })
