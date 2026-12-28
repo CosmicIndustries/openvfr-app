@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenVFR · US Environment Preview</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+:root{color-scheme:dark;--bg:#101820;--panel:#17232d;--line:#30414d;--muted:#a6b5bf;--ink:#edf4f7;--accent:#9dd7c2;--warn:#f0c674}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+header{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line);background:#121d26}
+h1{font-size:17px;margin:0;font-weight:650}header small{color:var(--muted)}main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:calc(100vh - 60px)}
+#map{min-height:calc(100vh - 60px);background:#1b2a33}.side{padding:18px;overflow:auto;border-left:1px solid var(--line);background:var(--panel)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin:20px 0 8px}
+h2:first-child{margin-top:0}.search{display:flex;gap:8px}input,button{font:inherit;border-radius:7px;border:1px solid var(--line);padding:10px;background:#0e171e;color:var(--ink)}
+input{min-width:0;flex:1;text-transform:uppercase}button{cursor:pointer;background:#243b42;border-color:#42635d}button:hover{background:#2d4b50}
+.reading{padding:12px 0;border-bottom:1px solid var(--line)}.reading strong{display:block;font-size:15px}.muted{color:var(--muted)}.value{font-size:13px;overflow-wrap:anywhere}
+.status{font-size:12px;color:var(--accent);margin-top:8px}.warning{color:var(--warn)}.source{font-size:11px;color:var(--muted);margin-top:12px}
+a{color:var(--accent)}.pill{display:inline-block;border:1px solid var(--line);padding:3px 7px;border-radius:99px;font-size:11px;color:var(--muted)}
+@media(max-width:800px){main{grid-template-columns:1fr}#map{min-height:55vh}.side{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><div><h1>OpenVFR · United States Environment</h1><small>Integrated US data preview · experimental</small></div><span class="pill">NOAA + USGS live queries</span></header>
+<main><div id="map" aria-label="Map of the United States. Select a location to inspect nearby weather and terrain."></div>
+<aside class="side">
+<h2>Station weather</h2>
+<div class="search"><input id="station" maxlength="4" value="KJAX" aria-label="ICAO station identifier"><button id="lookup">Inspect</button></div>
+<div class="status" id="status" role="status">Loading Jacksonville, Florida…</div>
+<div class="reading"><span class="muted">METAR · observed conditions</span><strong id="metar">—</strong><div class="value" id="metarDetail"></div></div>
+<div class="reading"><span class="muted">TAF · forecast</span><strong id="taf">—</strong><div class="value" id="tafDetail"></div></div>
+<h2>Selected place</h2>
+<div class="reading"><strong id="place">Jacksonville, Florida</strong><div class="value muted" id="coords">30.4941° N, 81.6879° W</div></div>
+<div class="reading"><span class="muted">Ground elevation · USGS 3DEP EPQS</span><strong id="elevation">—</strong><div class="value" id="elevationDetail"></div></div>
+<h2>How this preview works</h2>
+<p class="muted">Select anywhere on the map to query the nearest reporting weather stations in the surrounding area and the USGS elevation service at that coordinate. Enter an ICAO identifier to inspect a specific station.</p>
+<p class="warning">This is an experimental data-view prototype, not an FAA chart, certified EFB, flight-planning product, or substitute for official sources. No FAA airspace, obstacle, airport, or NOTAM dataset is represented here yet.</p>
+<div class="source">Sources: <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noreferrer">NOAA Aviation Weather Center API</a> · <a href="https://epqs.nationalmap.gov/" target="_blank" rel="noreferrer">USGS Elevation Point Query Service</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>. Weather and elevation are fetched live; availability and timestamps are shown when returned by the providers.</div>
+</aside></main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const $=id=>document.getElementById(id);
+const map=L.map('map',{worldCopyJump:true}).setView([39.5,-98.35],4);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);
+let marker=L.marker([30.4941,-81.6879]).addTo(map);
+const fmt=(n,d=4)=>Number(n).toFixed(d);
+function setStatus(s,warning=false){$('status').textContent=s;$('status').className='status'+(warning?' warning':'')}
+async function json(url){const r=await fetch(url,{headers:{'Accept':'application/json'},credentials:'include'});if(!r.ok)throw new Error('Provider returned HTTP '+r.status);return r.json()}
+function stationRows(data){return Array.isArray(data)?data:(data?.data??[])}
+async function inspectStation(id){
+ id=String(id||'').trim().toUpperCase();if(!/^[A-Z0-9]{4}$/.test(id)){setStatus('Enter a four-character ICAO station identifier.',true);return}
+ $('station').value=id;setStatus('Querying NOAA for '+id+'…');
+ $('metar').textContent='Loading…';$('taf').textContent='Loading…';
+ try{
+  const m=await json('/api/weather?icao='+encodeURIComponent(id));
+  $('metar').textContent=m.metar||'No current METAR returned';
+  $('metarDetail').textContent='Raw METAR returned through the authenticated OpenVFR weather proxy.';
+  $('taf').textContent=m.taf||'No TAF returned';
+  $('tafDetail').textContent=m.taf?'Forecast product returned through the OpenVFR proxy. Check issue and validity times in the raw TAF.':'';
+  setStatus('NOAA response received · '+new Date().toLocaleTimeString());
+ }catch(e){$('metar').textContent='Unavailable';$('taf').textContent='Unavailable';setStatus('Weather query failed: '+e.message,true)}
+}
+async function inspectElevation(lat,lon){
+ $('elevation').textContent='Querying…';$('elevationDetail').textContent='';
+ try{const d=await json('https://epqs.nationalmap.gov/v1/json?x='+lon+'&y='+lat+'&units=Feet&output=json');const r=d?.value?.Elevation??d?.USGS_Elevation_Point_Query_Service?.Elevation_Query?.Elevation;
+  if(r==null||Number(r)<-100000){$('elevation').textContent='No value returned';return}
+  $('elevation').textContent=fmt(r,1)+' ft';$('elevationDetail').textContent='USGS 3DEP · NAVD88 where available';
+ }catch(e){$('elevation').textContent='Unavailable';$('elevationDetail').textContent=e.message}
+}
+async function inspectPoint(lat,lon,label='Selected map location'){
+ $('place').textContent=label;$('coords').textContent=fmt(Math.abs(lat))+'° '+(lat>=0?'N':'S')+', '+fmt(Math.abs(lon))+'° '+(lon>=0?'E':'W');
+ marker.setLatLng([lat,lon]);setStatus('Inspecting selected location…');
+ await inspectElevation(lat,lon);
+ setStatus('Location updated. Enter a known ICAO station to retrieve its METAR and TAF.');
+}
+map.on('click',e=>inspectPoint(e.latlng.lat,e.latlng.lng,'Selected map location'));
+$('lookup').addEventListener('click',()=>inspectStation($('station').value));
+$('station').addEventListener('keydown',e=>{if(e.key==='Enter')inspectStation($('station').value)});
+map.whenReady(()=>inspectPoint(30.4941,-81.6879,'Jacksonville International Airport'));
+</script>
+</body></html>
